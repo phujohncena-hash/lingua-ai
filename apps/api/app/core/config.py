@@ -9,8 +9,11 @@ def _resolve_env_files() -> list[str]:
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
         return [str(exe_dir / "linguaai_data" / ".env"), str(exe_dir / ".env")]
-    root_env = Path(__file__).resolve().parents[4] / ".env"
-    return [str(root_env), ".env"]
+    resolved = Path(__file__).resolve()
+    candidates: list[str] = [".env"]
+    if len(resolved.parents) > 4:
+        candidates.insert(0, str(resolved.parents[4] / ".env"))
+    return candidates
 
 
 class Settings(BaseSettings):
