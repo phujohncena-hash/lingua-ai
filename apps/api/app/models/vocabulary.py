@@ -31,18 +31,18 @@ class Vocabulary(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     language_code: Mapped[str] = mapped_column(
         String(10), ForeignKey("languages.code", ondelete="CASCADE"), nullable=False
     )
-    term: Mapped[str] = mapped_column(String(150), nullable=False)
-    phonetic: Mapped[str] = mapped_column(String(150), nullable=False)
-    sino_vietnamese: Mapped[str | None] = mapped_column(String(150), nullable=True)
-    part_of_speech: Mapped[str] = mapped_column(String(50), nullable=False)
+    term: Mapped[str] = mapped_column(String(255), nullable=False)
+    phonetic: Mapped[str] = mapped_column(String(255), nullable=False)
+    sino_vietnamese: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    part_of_speech: Mapped[str] = mapped_column(String(120), nullable=False)
     meaning_vi: Mapped[str] = mapped_column(Text, nullable=False)
     meaning_en: Mapped[str] = mapped_column(Text, nullable=False)
     example_target: Mapped[str] = mapped_column(Text, nullable=False)
     example_phonetic: Mapped[str] = mapped_column(Text, nullable=False, default="")
     example_vi: Mapped[str] = mapped_column(Text, nullable=False)
     audio_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    level_tag: Mapped[str] = mapped_column(String(40), nullable=False)
-    hsk2_level_tag: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    level_tag: Mapped[str] = mapped_column(String(80), nullable=False)
+    hsk2_level_tag: Mapped[str | None] = mapped_column(String(80), nullable=True)
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSONBType, nullable=False, default=dict)
 
 
@@ -75,7 +75,7 @@ class UserVocabulary(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     last_reviewed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    source_type: Mapped[str] = mapped_column(String(40), nullable=False, default="lesson")
+    source_type: Mapped[str] = mapped_column(String(80), nullable=False, default="lesson")
 
     vocabulary: Mapped["Vocabulary"] = relationship("Vocabulary")
 

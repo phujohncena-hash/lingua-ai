@@ -16,7 +16,7 @@ class Language(Base, TimestampMixin):
 
     code: Mapped[str] = mapped_column(String(10), primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
-    native_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    native_name: Mapped[str] = mapped_column(String(150), nullable=False)
     flag_emoji: Mapped[str] = mapped_column(String(16), nullable=False, default="🌐")
     config_json: Mapped[dict[str, Any]] = mapped_column(JSONBType, nullable=False, default=dict)
 
@@ -28,7 +28,7 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
-    full_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     role: Mapped[str] = mapped_column(String(30), nullable=False, default="student")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

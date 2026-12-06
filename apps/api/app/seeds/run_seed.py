@@ -50,6 +50,12 @@ async def ensure_database_seeded() -> None:
             await import_complete_hsk_vocabulary(db)
             return
 
+    # Ensure unseeded empty tables match the latest widened PostgreSQL column widths
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+
+    async with AsyncSessionLocal() as db:
         logger.info("Seeding LinguaAI initial Languages, Curriculum (EN & ZH), FSRS, and Mistake Ledger...")
         await _seed_all_data(db)
         await db.commit()

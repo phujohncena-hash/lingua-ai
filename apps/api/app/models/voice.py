@@ -19,9 +19,9 @@ class AIConversation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     language_code: Mapped[str] = mapped_column(
         String(10), ForeignKey("languages.code", ondelete="CASCADE"), index=True, nullable=False
     )
-    mode: Mapped[str] = mapped_column(String(50), nullable=False)
-    scenario_title: Mapped[str] = mapped_column(String(200), nullable=False)
-    target_level: Mapped[str] = mapped_column(String(40), nullable=False)
+    mode: Mapped[str] = mapped_column(String(80), nullable=False)
+    scenario_title: Mapped[str] = mapped_column(String(300), nullable=False)
+    target_level: Mapped[str] = mapped_column(String(150), nullable=False)
     speech_speed: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
     injected_mistake_ids: Mapped[list[str]] = mapped_column(JSONBType, nullable=False, default=list)
     duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

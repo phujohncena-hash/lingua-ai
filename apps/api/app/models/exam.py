@@ -16,9 +16,9 @@ class ExamModule(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     language_code: Mapped[str] = mapped_column(
         String(10), ForeignKey("languages.code", ondelete="CASCADE"), index=True, nullable=False
     )
-    exam_system: Mapped[str] = mapped_column(String(50), index=True, nullable=False)
-    code: Mapped[str] = mapped_column(String(60), unique=True, nullable=False)
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    exam_system: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
+    code: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     scoring_rubric_json: Mapped[dict[str, Any]] = mapped_column(
         JSONBType, nullable=False, default=dict
@@ -37,7 +37,7 @@ class MockTest(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     exam_module_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("exam_modules.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
     duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=60)
     total_questions: Mapped[int] = mapped_column(Integer, nullable=False, default=40)
     sections_json: Mapped[list[dict[str, Any]]] = mapped_column(
@@ -59,7 +59,7 @@ class ExamAttempt(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         Uuid(as_uuid=True), ForeignKey("mock_tests.id", ondelete="CASCADE"), index=True, nullable=False
     )
     raw_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    converted_score_display: Mapped[str] = mapped_column(String(60), nullable=False)
+    converted_score_display: Mapped[str] = mapped_column(String(200), nullable=False)
     duration_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     rubric_feedback_json: Mapped[dict[str, Any]] = mapped_column(
         JSONBType, nullable=False, default=dict

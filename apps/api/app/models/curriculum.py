@@ -52,14 +52,14 @@ class ProficiencyLevel(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     learning_path_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("learning_paths.id", ondelete="CASCADE"), nullable=False
     )
-    code: Mapped[str] = mapped_column(String(30), index=True, nullable=False)
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
-    subtitle: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    code: Mapped[str] = mapped_column(String(60), index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    subtitle: Mapped[str] = mapped_column(Text, nullable=False, default="")
     description: Mapped[str] = mapped_column(Text, nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, nullable=False)
     passing_score_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=80)
-    cefr_equivalent: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    hsk2_equivalent: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    cefr_equivalent: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    hsk2_equivalent: Mapped[str | None] = mapped_column(String(200), nullable=True)
     standard_comparison_json: Mapped[dict[str, Any]] = mapped_column(
         JSONBType, nullable=False, default=dict
     )
@@ -84,8 +84,8 @@ class Course(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     level_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("proficiency_levels.id", ondelete="CASCADE"), nullable=False
     )
-    slug: Mapped[str] = mapped_column(String(150), unique=True, index=True, nullable=False)
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    slug: Mapped[str] = mapped_column(String(180), unique=True, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, nullable=False)
     is_gatekeeper_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -111,8 +111,8 @@ class Lesson(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     course_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False
     )
-    slug: Mapped[str] = mapped_column(String(150), unique=True, index=True, nullable=False)
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    slug: Mapped[str] = mapped_column(String(180), unique=True, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     lesson_type: Mapped[str] = mapped_column(String(50), index=True, nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -145,8 +145,8 @@ class LessonContent(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         Uuid(as_uuid=True), ForeignKey("lessons.id", ondelete="CASCADE"), index=True, nullable=False
     )
     order_index: Mapped[int] = mapped_column(Integer, nullable=False)
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
-    content_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(60), nullable=False)
     body_json: Mapped[dict[str, Any]] = mapped_column(JSONBType, nullable=False, default=dict)
 
     lesson: Mapped["Lesson"] = relationship("Lesson", back_populates="contents")
@@ -160,10 +160,10 @@ class Exercise(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     lesson_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("lessons.id", ondelete="CASCADE"), index=True, nullable=False
     )
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
     instructions_vi: Mapped[str] = mapped_column(Text, nullable=False)
-    exercise_type: Mapped[str] = mapped_column(String(50), nullable=False, default="practice")
-    skill_focus: Mapped[str] = mapped_column(String(50), nullable=False)
+    exercise_type: Mapped[str] = mapped_column(String(60), nullable=False, default="practice")
+    skill_focus: Mapped[str] = mapped_column(String(60), nullable=False)
     time_limit_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     passing_score: Mapped[float] = mapped_column(Float, nullable=False, default=80.0)
 
