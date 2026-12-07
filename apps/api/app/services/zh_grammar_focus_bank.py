@@ -10,6 +10,10 @@ and English CEFR levels. Designed specifically for Vietnamese learners:
 from typing import Any
 
 from app.services.zh_grammar_listening_expansion import EN_EXPANSION, ZH_UNIT_EXPANSIONS
+from app.services.zh_grammar_structures_extra import (
+    ZH_EXTRA_GRAMMAR_POINTS,
+    ZH_EXTRA_STRUCTURE_DRILLS,
+)
 
 
 ZH_UNIT_GRAMMAR_BANK: dict[int, dict[str, Any]] = {
@@ -1173,19 +1177,13 @@ EN_DEFAULT_GRAMMAR_PACK: dict[str, Any] = {
 
 
 def _merge_pack_with_expansion(
-    base_pack: dict[str, Any], expansion: dict[str, Any] | None
+    base_pack: dict[str, Any],
+    expansion: dict[str, Any] | None,
+    extra_points: list[dict[str, Any]] | None = None,
+    extra_struct_drills: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    if not expansion:
-        return {
-            **base_pack,
-            "listening_examples": list(base_pack.get("listening_examples", [])),
-            "quick_drills": [
-                {"audio_text": "", **qd} for qd in base_pack.get("quick_drills", [])
-            ],
-        }
-
-    extra_examples_map: dict[str, list[dict[str, Any]]] = expansion.get(
-        "extra_examples_by_point", {}
+    extra_examples_map: dict[str, list[dict[str, Any]]] = (
+        expansion.get("extra_examples_by_point", {}) if expansion else {}
     )
     merged_points: list[dict[str, Any]] = []
     for gp in base_pack.get("grammar_points", []):
@@ -1193,16 +1191,26 @@ def _merge_pack_with_expansion(
         extra_examples = list(extra_examples_map.get(gp["id"], []))
         merged_points.append({**gp, "examples": [*base_examples, *extra_examples]})
 
+    if extra_points:
+        for ep in extra_points:
+            merged_points.append({**ep, "examples": list(ep.get("examples", []))})
+
     merged_drills = [
         {"audio_text": "", **qd} for qd in base_pack.get("quick_drills", [])
-    ] + [
-        {"audio_text": "", **qd} for qd in expansion.get("extra_drills", [])
     ]
+    if expansion:
+        merged_drills.extend(
+            {"audio_text": "", **qd} for qd in expansion.get("extra_drills", [])
+        )
+    if extra_struct_drills:
+        merged_drills.extend({"audio_text": "", **qd} for qd in extra_struct_drills)
 
     return {
         **base_pack,
         "grammar_points": merged_points,
-        "listening_examples": list(expansion.get("listening_examples", [])),
+        "listening_examples": list(
+            expansion.get("listening_examples", []) if expansion else []
+        ),
         "quick_drills": merged_drills,
     }
 
@@ -1213,4 +1221,8 @@ def get_grammar_focus_for_unit(language_code: str, unit_number: int) -> dict[str
     clamped = max(1, min(12, unit_number))
     base_pack = ZH_UNIT_GRAMMAR_BANK.get(clamped, ZH_UNIT_GRAMMAR_BANK[2])
     expansion = ZH_UNIT_EXPANSIONS.get(clamped)
-    return _merge_pack_with_expansion(base_pack, expansion)
+    extra_points = ZH_EXTRA_GRAMMAR_POINTS.get(clamped)
+    extra_struct_drills = ZH_EXTRA_STRUCTURE_DRILLS.get(clamped)
+    return _merge_pack_with_expansion(
+        base_pack, expansion, extra_points, extra_struct_drills
+    )

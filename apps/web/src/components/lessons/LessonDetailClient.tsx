@@ -69,6 +69,12 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>(
     {}
   );
+  const [reorderTileOrder, setReorderTileOrder] = useState<
+    Record<string, number[]>
+  >({});
+  const [shownPinyinHints, setShownPinyinHints] = useState<
+    Record<string, boolean>
+  >({});
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [gradingResult, setGradingResult] =
     useState<SubmitLessonExerciseResponse | null>(null);
@@ -90,6 +96,8 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
     setError(null);
     setGradingResult(null);
     setSelectedAnswers({});
+    setReorderTileOrder({});
+    setShownPinyinHints({});
     setRemedialAnswers({});
     setActiveSpotlightIdx(0);
     setShowVocabDrawer(false);
@@ -170,9 +178,35 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
   const handleRetryQuiz = () => {
     setGradingResult(null);
     setSelectedAnswers({});
+    setReorderTileOrder({});
+    setShownPinyinHints({});
     setRemedialAnswers({});
     setActiveSpotlightIdx(0);
     setShowVocabDrawer(false);
+  };
+
+  const getQuestionTypeBadge = (
+    questionType: string,
+    subtype?: string,
+    hasWordBank?: boolean,
+    hasAudio?: boolean
+  ): string => {
+    if (hasWordBank || questionType === "sentence_reorder") {
+      return "Xếp câu (连词成句)";
+    }
+    if (subtype === "fill_blank" || questionType === "fill_blank") {
+      return "Điền công thức ngữ pháp";
+    }
+    if (subtype === "error_fix") {
+      return "Sửa lỗi câu sai";
+    }
+    if (hasAudio) {
+      return "Nghe & Cấu trúc ngữ pháp";
+    }
+    if (questionType === "tone_discrimination" || questionType === "pinyin_matching") {
+      return "Phát âm & Thanh điệu";
+    }
+    return "Trắc nghiệm vận dụng";
   };
 
   const practiceLevel = lesson.practice_level_code || "HSK2-1";
@@ -891,54 +925,321 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
             </div>
           </div>
 
+          {/* Quiz Progress Strip */}
+          {totalQuestions > 0 && (
+            <div className="mt-4 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 dark:text-slate-400">
+                <span className="font-semibold">
+                  Tiến độ làm bài: {answeredCount}/{totalQuestions} câu (
+                  {Math.round((answeredCount / Math.max(1, totalQuestions)) * 100)}%)
+                </span>
+                <span className="text-[11px]">
+                  Bao gồm: Điền công thức • Xếp câu 连词成句 • Sửa lỗi • Nghe ngữ pháp
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded bg-stone-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-[#0F766E] transition-all duration-300"
+                  style={{
+                    width: `${Math.round(
+                      (answeredCount / Math.max(1, totalQuestions)) * 100
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Questions List */}
           <div className="mt-5 space-y-4">
             {activeExercise.questions.map((q, idx) => {
               const options = q.prompt_json.options || [];
+              const wordBank = Array.isArray(q.prompt_json.word_bank)
+                ? q.prompt_json.word_bank
+                : [];
+              const hasWordBank = wordBank.length > 0;
+              const grammarPattern =
+                typeof q.prompt_json.grammar_pattern === "string"
+                  ? q.prompt_json.grammar_pattern
+                  : "";
+              const sentenceTemplate =
+                typeof q.prompt_json.sentence_template === "string"
+                  ? q.prompt_json.sentence_template
+                  : "";
+              const audioText =
+                typeof q.prompt_json.audio_text === "string"
+                  ? q.prompt_json.audio_text
+                  : "";
+              const endingPunct =
+                typeof q.prompt_json.ending_punct === "string"
+                  ? q.prompt_json.ending_punct
+                  : "。";
+              const pinyinHint =
+                typeof q.prompt_json.pinyin_hint === "string"
+                  ? q.prompt_json.pinyin_hint
+                  : "";
+              const subtype =
+                typeof q.prompt_json.exercise_subtype === "string"
+                  ? q.prompt_json.exercise_subtype
+                  : undefined;
+
               const currentVal = selectedAnswers[q.id] || "";
+              const pickedIndices = reorderTileOrder[q.id] || [];
+              const badgeLabel = getQuestionTypeBadge(
+                q.question_type,
+                subtype,
+                hasWordBank,
+                Boolean(audioText)
+              );
+
               return (
                 <div
                   key={q.id}
-                  className="rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/75 dark:bg-slate-950/60 p-4 sm:p-5"
+                  className="rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/75 dark:bg-slate-950/60 p-4 sm:p-5 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
-                      Câu {idx + 1}/{totalQuestions}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
+                        Câu {idx + 1}/{totalQuestions}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded px-2 py-0.5 text-[10px] font-bold border",
+                          hasWordBank
+                            ? "border-teal-600/30 bg-teal-50 dark:bg-teal-950/50 text-[#0F766E] dark:text-teal-300"
+                            : subtype === "error_fix"
+                            ? "border-rose-400/40 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300"
+                            : "border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-stone-600 dark:text-slate-300"
+                        )}
+                      >
+                        {badgeLabel}
+                      </span>
+                      {grammarPattern && (
+                        <span className="rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-400/40 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300 font-hanzi">
+                          Cấu trúc: {grammarPattern}
+                        </span>
+                      )}
+                    </div>
                     <span className="text-xs font-semibold text-stone-500 dark:text-slate-400">
                       {q.points} điểm
                     </span>
                   </div>
 
-                  <p className="mt-2 text-sm sm:text-base font-semibold text-slate-900 dark:text-white whitespace-pre-line font-hanzi">
+                  {/* Inline Audio Bar when audio_text is present */}
+                  {audioText && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-teal-600/25 bg-teal-50/70 dark:bg-teal-950/30 px-3 py-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakNativeAudio(audioText, lesson.language_code, {
+                            rate: 1.0,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-3 py-1.5 text-xs font-bold text-white transition"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>Nghe câu mẫu (1.0x)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakNativeAudio(audioText, lesson.language_code, {
+                            rate: 0.75,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-md border border-teal-600/35 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-[#0F766E] dark:text-teal-300 hover:bg-teal-50 transition"
+                      >
+                        <Headphones className="h-3.5 w-3.5" />
+                        <span>Nghe chậm (0.75x)</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <p className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white whitespace-pre-line font-hanzi leading-relaxed">
                     {q.prompt_json.question || q.prompt_json.prompt}
                   </p>
 
-                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {options.map((opt) => {
-                      const isSelected = currentVal === opt;
-                      return (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() =>
-                            setSelectedAnswers((prev) => ({
-                              ...prev,
-                              [q.id]: opt,
-                            }))
-                          }
-                          className={cn(
-                            "flex items-center justify-between rounded-md border p-3.5 text-left text-xs sm:text-sm font-semibold font-hanzi transition-all",
-                            isSelected
-                              ? "border-[#0F766E] bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-200 ring-1 ring-[#0F766E]"
-                              : "border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]/50"
-                          )}
-                        >
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {/* Live Fill-in-the-Blank Sentence Template */}
+                  {sentenceTemplate && (
+                    <div className="rounded-lg border border-teal-600/25 bg-white dark:bg-slate-900 px-4 py-3 text-base sm:text-lg font-bold font-hanzi text-slate-900 dark:text-white">
+                      {currentVal
+                        ? sentenceTemplate
+                            .split("___")
+                            .map((part, pIdx, arr) => {
+                              const partsVal = currentVal.includes(" / ")
+                                ? currentVal.split(" / ")
+                                : [currentVal];
+                              const fillText =
+                                partsVal[pIdx] ?? partsVal[partsVal.length - 1];
+                              return (
+                                <React.Fragment key={pIdx}>
+                                  {part}
+                                  {pIdx < arr.length - 1 && (
+                                    <span className="mx-1 inline-block rounded border border-[#0F766E] bg-teal-50 dark:bg-teal-950/60 px-2 py-0.5 text-[#0F766E] dark:text-teal-300">
+                                      {fillText}
+                                    </span>
+                                  )}
+                                </React.Fragment>
+                              );
+                            })
+                        : sentenceTemplate}
+                    </div>
+                  )}
+
+                  {/* Interactive Tap-to-Build Sentence Reorder (连词成句) */}
+                  {hasWordBank ? (
+                    <div className="space-y-3">
+                      {/* Assembled Sentence Drop Box */}
+                      <div className="rounded-lg border-2 border-dashed border-teal-600/40 bg-white dark:bg-slate-900 p-3.5 min-h-[58px] space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-stone-500 dark:text-slate-400">
+                            Câu bạn đang ghép (bấm vào từ để bỏ chọn):
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {pinyinHint && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShownPinyinHints((prev) => ({
+                                    ...prev,
+                                    [q.id]: !prev[q.id],
+                                  }))
+                                }
+                                className="text-[11px] font-semibold text-[#0F766E] dark:text-teal-400 hover:underline"
+                              >
+                                {shownPinyinHints[q.id]
+                                  ? "Ẩn Pinyin"
+                                  : "Gợi ý Pinyin"}
+                              </button>
+                            )}
+                            {pickedIndices.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReorderTileOrder((prev) => ({
+                                    ...prev,
+                                    [q.id]: [],
+                                  }));
+                                  setSelectedAnswers((prev) => ({
+                                    ...prev,
+                                    [q.id]: "",
+                                  }));
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                Xóa xếp lại
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {shownPinyinHints[q.id] && pinyinHint && (
+                          <div className="text-xs font-mono text-[#0F766E] dark:text-teal-400 bg-teal-50/60 dark:bg-teal-950/30 rounded px-2.5 py-1">
+                            {pinyinHint}
+                          </div>
+                        )}
+
+                        {pickedIndices.length === 0 ? (
+                          <div className="text-xs text-stone-400 dark:text-slate-500 italic py-1">
+                            Bấm lần lượt từng mảnh từ bên dưới để xếp thành câu chuẩn...
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {pickedIndices.map((tileIdx, pos) => (
+                              <button
+                                key={`${tileIdx}-${pos}`}
+                                type="button"
+                                onClick={() => {
+                                  const nextOrder = pickedIndices.filter(
+                                    (_, i) => i !== pos
+                                  );
+                                  setReorderTileOrder((prev) => ({
+                                    ...prev,
+                                    [q.id]: nextOrder,
+                                  }));
+                                  setSelectedAnswers((prev) => ({
+                                    ...prev,
+                                    [q.id]: nextOrder
+                                      .map((i) => wordBank[i])
+                                      .join(""),
+                                  }));
+                                }}
+                                className="rounded-md border border-[#0F766E] bg-teal-50 dark:bg-teal-950/60 px-3 py-1.5 text-sm sm:text-base font-bold font-hanzi text-[#0F766E] dark:text-teal-200 hover:bg-rose-50 hover:border-rose-400 hover:text-rose-700 transition"
+                                title="Bấm để bỏ từ này"
+                              >
+                                {wordBank[tileIdx]}
+                              </button>
+                            ))}
+                            <span className="text-base font-bold font-hanzi text-stone-500 dark:text-slate-400 pl-0.5">
+                              {endingPunct}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Word Tiles Bank */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {wordBank.map((chunk, tileIdx) => {
+                          const isUsed = pickedIndices.includes(tileIdx);
+                          return (
+                            <button
+                              key={`${chunk}-${tileIdx}`}
+                              type="button"
+                              disabled={isUsed}
+                              onClick={() => {
+                                const nextOrder = [...pickedIndices, tileIdx];
+                                setReorderTileOrder((prev) => ({
+                                  ...prev,
+                                  [q.id]: nextOrder,
+                                }));
+                                setSelectedAnswers((prev) => ({
+                                  ...prev,
+                                  [q.id]: nextOrder
+                                    .map((i) => wordBank[i])
+                                    .join(""),
+                                }));
+                              }}
+                              className={cn(
+                                "rounded-md border px-3.5 py-2 text-sm sm:text-base font-bold font-hanzi transition",
+                                isUsed
+                                  ? "border-stone-200 dark:border-slate-800 bg-stone-100 dark:bg-slate-900/50 text-stone-400 dark:text-slate-600 cursor-not-allowed"
+                                  : "border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white hover:border-[#0F766E] hover:bg-teal-50/70"
+                              )}
+                            >
+                              {chunk}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {options.map((opt) => {
+                        const isSelected = currentVal === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() =>
+                              setSelectedAnswers((prev) => ({
+                                ...prev,
+                                [q.id]: opt,
+                              }))
+                            }
+                            className={cn(
+                              "flex items-center justify-between rounded-md border p-3.5 text-left text-xs sm:text-sm font-semibold font-hanzi transition-all",
+                              isSelected
+                                ? "border-[#0F766E] bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-200 ring-1 ring-[#0F766E]"
+                                : "border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]/50"
+                            )}
+                          >
+                            <span>{opt}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })}

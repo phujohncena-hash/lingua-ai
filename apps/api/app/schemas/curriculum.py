@@ -79,6 +79,7 @@ class RoadmapLessonNode(BaseModel):
     status: Literal["locked", "unlocked", "in_progress", "completed", "needs_remediation"] = "locked"
     best_score: float = 0.0
     attempts_count: int = 0
+    question_count: int = 0
 
 
 class RoadmapCourseNode(BaseModel):
@@ -91,6 +92,8 @@ class RoadmapCourseNode(BaseModel):
     estimated_minutes: int
     completed_lessons: int
     total_lessons: int
+    grammar_patterns: list[str] = Field(default_factory=list)
+    grammar_formulas: list[dict[str, str]] = Field(default_factory=list)
     lessons: list[RoadmapLessonNode]
 
 

@@ -263,6 +263,14 @@ export interface RoadmapLessonNode {
   status: "locked" | "unlocked" | "in_progress" | "completed" | "needs_remediation";
   best_score: number;
   attempts_count: number;
+  question_count?: number;
+}
+
+export interface RoadmapGrammarFormulaSummary {
+  title: string;
+  formula: string;
+  right_example?: string;
+  right_meaning_vi?: string;
 }
 
 export interface RoadmapCourseNode {
@@ -275,6 +283,8 @@ export interface RoadmapCourseNode {
   estimated_minutes: number;
   completed_lessons: number;
   total_lessons: number;
+  grammar_patterns?: string[];
+  grammar_formulas?: RoadmapGrammarFormulaSummary[];
   lessons: RoadmapLessonNode[];
 }
 
@@ -325,6 +335,13 @@ export interface ExerciseQuestionPublic {
     question?: string;
     prompt?: string;
     options?: string[];
+    grammar_pattern?: string;
+    exercise_subtype?: string;
+    sentence_template?: string;
+    word_bank?: string[];
+    ending_punct?: string;
+    pinyin_hint?: string;
+    audio_text?: string;
     [key: string]: unknown;
   };
 }

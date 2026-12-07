@@ -681,6 +681,8 @@ async def get_learning_roadmap(
                 selectinload(LearningPath.levels)
                 .selectinload(ProficiencyLevel.courses)
                 .selectinload(Course.lessons)
+                .selectinload(Lesson.exercises)
+                .selectinload(Exercise.questions)
             )
             .where(LearningPath.language_code == language_code)
             .order_by(LearningPath.created_at.asc())
@@ -696,6 +698,7 @@ async def get_learning_roadmap(
     progress_map = await ensure_user_progress_initialized(db, user_id, language_code)
 
     level_nodes: list[RoadmapLevelNode] = []
+    global_unit_counter = 0
     for level in sorted(path.levels, key=lambda x: x.order_index):
         course_nodes: list[RoadmapCourseNode] = []
         level_total_lessons = 0
@@ -703,6 +706,7 @@ async def get_learning_roadmap(
         level_is_unlocked = False
 
         for course in sorted(level.courses, key=lambda x: x.order_index):
+            global_unit_counter += 1
             lesson_nodes: list[RoadmapLessonNode] = []
             course_completed = 0
 
@@ -711,6 +715,7 @@ async def get_learning_roadmap(
                 st = prog.status if prog else "locked"
                 best_score = prog.best_score if prog else 0.0
                 attempts = prog.attempts_count if prog else 0
+                q_count = sum(len(ex.questions) for ex in (lesson.exercises or []))
 
                 if st != "locked":
                     level_is_unlocked = True
@@ -735,8 +740,22 @@ async def get_learning_roadmap(
                         status=st,  # type: ignore[arg-type]
                         best_score=round(best_score, 1),
                         attempts_count=attempts,
+                        question_count=q_count,
                     )
                 )
+
+            unit_gp = get_grammar_focus_for_unit(language_code, global_unit_counter)
+            g_points = unit_gp.get("grammar_points", [])
+            grammar_patterns = [gp["title"] for gp in g_points]
+            grammar_formulas = [
+                {
+                    "title": gp["title"],
+                    "formula": gp["formula"],
+                    "right_example": gp.get("right_example", ""),
+                    "right_meaning_vi": gp.get("right_meaning_vi", ""),
+                }
+                for gp in g_points
+            ]
 
             course_nodes.append(
                 RoadmapCourseNode(
@@ -749,6 +768,8 @@ async def get_learning_roadmap(
                     estimated_minutes=course.estimated_minutes,
                     completed_lessons=course_completed,
                     total_lessons=len(lesson_nodes),
+                    grammar_patterns=grammar_patterns,
+                    grammar_formulas=grammar_formulas,
                     lessons=lesson_nodes,
                 )
             )

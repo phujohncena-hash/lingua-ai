@@ -299,6 +299,9 @@ export default function LearningRoadmapPage() {
 
   const [showPlanner, setShowPlanner] = useState<boolean>(false);
   const [showSources, setShowSources] = useState<boolean>(false);
+  const [expandedUnitGrammar, setExpandedUnitGrammar] = useState<
+    Record<string, boolean>
+  >({});
   const [targetGoalId, setTargetGoalId] = useState<string>("HSK2-4");
   const [dailyMinutes, setDailyMinutes] = useState<number>(45);
   const [unlockingCode, setUnlockingCode] = useState<string | null>(null);
@@ -908,6 +911,82 @@ export default function LearningRoadmapPage() {
                           </div>
                         </div>
 
+                        {/* Core Grammar Structures Matrix Strip for this Unit */}
+                        {course.grammar_formulas && course.grammar_formulas.length > 0 && (
+                          <div className="rounded-lg border border-teal-600/20 bg-white dark:bg-slate-900/90 px-3.5 py-2.5 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                <span className="inline-flex items-center gap-1 rounded bg-teal-50 dark:bg-teal-950/50 border border-teal-600/25 px-2 py-0.5 text-[10px] font-bold text-[#0F766E] dark:text-teal-300 shrink-0">
+                                  <BookOpen className="h-3 w-3" />
+                                  {course.grammar_formulas.length} Cấu trúc Ngữ pháp Chặng {unitNo}
+                                </span>
+                                {!expandedUnitGrammar[course.id] && (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {course.grammar_formulas.map((gf, gIdx) => (
+                                      <span
+                                        key={gIdx}
+                                        className="rounded border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-950 px-2 py-0.5 text-[10px] font-medium text-stone-700 dark:text-slate-300 font-hanzi max-w-[240px] truncate"
+                                        title={gf.title}
+                                      >
+                                        {gf.title.replace(/^\d+\.\s*/, "")}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedUnitGrammar((prev) => ({
+                                    ...prev,
+                                    [course.id]: !prev[course.id],
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F766E] dark:text-teal-400 hover:underline shrink-0"
+                              >
+                                <span>
+                                  {expandedUnitGrammar[course.id]
+                                    ? "Thu gọn công thức"
+                                    : "Xem chi tiết công thức"}
+                                </span>
+                                {expandedUnitGrammar[course.id] ? (
+                                  <ChevronUp className="h-3.5 w-3.5" />
+                                ) : (
+                                  <ChevronDown className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+
+                            {expandedUnitGrammar[course.id] && (
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1 border-t border-stone-200/80 dark:border-slate-800">
+                                {course.grammar_formulas.map((gf, gIdx) => (
+                                  <div
+                                    key={gIdx}
+                                    className="rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/80 dark:bg-slate-950/70 p-2.5 space-y-1"
+                                  >
+                                    <div className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                                      {gf.title}
+                                    </div>
+                                    <div className="rounded border border-teal-600/25 bg-teal-50/80 dark:bg-teal-950/40 px-2 py-1 text-xs font-bold font-hanzi text-[#0F766E] dark:text-teal-300">
+                                      {gf.formula}
+                                    </div>
+                                    {gf.right_example && (
+                                      <div className="text-xs font-semibold font-hanzi text-slate-800 dark:text-slate-200">
+                                        {gf.right_example}
+                                      </div>
+                                    )}
+                                    {gf.right_meaning_vi && (
+                                      <div className="text-[11px] text-stone-500 dark:text-slate-400">
+                                        → {gf.right_meaning_vi}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         {/* Connected 4-Step Track: 3 Lessons -> 1 Milestone Checkpoint */}
                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 relative">
                           {course.lessons.map((lesson, idx) => {
@@ -1005,9 +1084,12 @@ export default function LearningRoadmapPage() {
                                   )}
                                 </div>
 
-                                {/* Footer: Time/XP + Action CTA */}
+                                {/* Footer: Time/Questions/XP + Action CTA */}
                                 <div className="mt-3.5 flex items-center justify-between border-t border-stone-200/80 dark:border-slate-800 pt-2.5 gap-2">
                                   <span className="text-[11px] font-semibold text-stone-500 dark:text-slate-400">
+                                    {lesson.question_count && lesson.question_count > 0
+                                      ? `${lesson.question_count} câu • `
+                                      : ""}
                                     {lesson.estimated_minutes}p •{" "}
                                     <strong className="text-amber-700 dark:text-amber-300">
                                       +{lesson.xp_reward} XP
