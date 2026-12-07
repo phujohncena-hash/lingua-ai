@@ -141,6 +141,43 @@ export interface TodayMissionItem {
   category: "lesson" | "checkpoint" | "vocab" | "skill";
 }
 
+export interface GrammarExampleItem {
+  hanzi: string;
+  pinyin: string;
+  meaning_vi: string;
+}
+
+export interface TodayGrammarPoint {
+  id: string;
+  title: string;
+  formula: string;
+  explanation_vi: string;
+  wrong_example: string;
+  right_example: string;
+  right_pinyin: string;
+  right_meaning_vi: string;
+  examples: GrammarExampleItem[];
+}
+
+export interface TodayGrammarDrill {
+  drill_id: string;
+  pattern_tag: string;
+  question: string;
+  options: string[];
+  correct_answer: string;
+  explanation_vi: string;
+}
+
+export interface TodayGrammarFocus {
+  focus_title_vi: string;
+  stage_label: string;
+  tip_vi: string;
+  grammar_points: TodayGrammarPoint[];
+  quick_drills: TodayGrammarDrill[];
+  linked_grammar_lesson_id?: string | null;
+  linked_grammar_lesson_title?: string | null;
+}
+
 export interface TodayStudyPlan {
   language_code: LanguageCode;
   day_number: number;
@@ -171,6 +208,7 @@ export interface TodayStudyPlan {
   completed_missions_count: number;
   motivation_message_vi: string;
   practice_level_code: string;
+  grammar_focus?: TodayGrammarFocus | null;
 }
 
 export interface DashboardOverview {
@@ -321,6 +359,7 @@ export interface LessonDetail {
   checkpoint_title?: string | null;
   unit_steps?: UnitStepNode[];
   practice_level_code?: string;
+  grammar_spotlight?: TodayGrammarPoint[];
   contents: LessonContentBlock[];
   exercises: ExercisePublic[];
   vocabulary_items: Array<{

@@ -20,13 +20,16 @@ import {
   Mic,
   PenTool,
   Play,
+  RotateCcw,
   ShieldCheck,
   Trophy,
+  Volume2,
+  XCircle,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
 import { apiClient } from "@/lib/api";
 import { DashboardOverview, UnitStepNode } from "@/types";
-import { cn } from "@/lib/utils";
+import { cn, speakNativeAudio } from "@/lib/utils";
 
 const DAILY_PACE_OPTIONS = [
   { minutes: 15, label: "15p", hint: "1 bài" },
@@ -42,10 +45,18 @@ export default function MainDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [savingGoal, setSavingGoal] = useState<number | null>(null);
 
+  // Interactive Today's Grammar Studio state
+  const [activeGrammarIdx, setActiveGrammarIdx] = useState<number>(0);
+  const [activeDrillIdx, setActiveDrillIdx] = useState<number>(0);
+  const [drillAnswers, setDrillAnswers] = useState<Record<string, string>>({});
+
   const loadDashboard = useCallback(async () => {
     if (isLoadingAuth) return;
     setLoading(true);
     setError(null);
+    setActiveGrammarIdx(0);
+    setActiveDrillIdx(0);
+    setDrillAnswers({});
     try {
       const res = await apiClient.getDashboardOverview(activeLanguage);
       setData(res);
@@ -97,6 +108,21 @@ export default function MainDashboardPage() {
 
   const isZh = activeLanguage === "zh";
   const plan = data.today_plan;
+  const grammarFocus = plan?.grammar_focus;
+  const grammarPoints = grammarFocus?.grammar_points || [];
+  const quickDrills = grammarFocus?.quick_drills || [];
+  const activeGrammar =
+    grammarPoints[Math.min(activeGrammarIdx, Math.max(0, grammarPoints.length - 1))];
+  const activeDrill =
+    quickDrills[Math.min(activeDrillIdx, Math.max(0, quickDrills.length - 1))];
+
+  const drillsCorrectCount = quickDrills.filter(
+    (d) => drillAnswers[d.drill_id] === d.correct_answer
+  ).length;
+  const drillsAnsweredCount = quickDrills.filter((d) =>
+    Boolean(drillAnswers[d.drill_id])
+  ).length;
+
   const dailyGoalMinutes = plan?.daily_goal_minutes ?? data.daily_goal_minutes;
   const todayStudiedMinutes = plan?.today_studied_minutes ?? data.today_studied_minutes;
   const dailyGoalPct = Math.min(
@@ -120,28 +146,28 @@ export default function MainDashboardPage() {
 
   const FOUR_SKILLS_LINKS = [
     {
+      href: "/writing#sentence-reorder",
+      icon: PenTool,
+      title: isZh ? "Xếp câu & Chữ Hán" : "Luyện viết & Xếp câu",
+      sub: isZh ? "Luyện xếp trật tự câu ngữ pháp & tập nét" : "Chấm luận AI & xếp câu",
+    },
+    {
+      href: "/reading",
+      icon: BookOpen,
+      title: "Đọc hiểu ngữ cảnh",
+      sub: isZh ? "Chạm từng từ tra Pinyin & cấu trúc câu" : "Đọc hiểu chạm từ tra nghĩa",
+    },
+    {
       href: "/listening",
       icon: Headphones,
       title: "Luyện nghe",
       sub: isZh ? "Nghe hiểu HSK 1–6 & chép chính tả" : "Nghe hiểu & chép chính tả",
     },
     {
-      href: "/reading",
-      icon: BookOpen,
-      title: "Đọc hiểu",
-      sub: isZh ? "Chạm từng từ tra Pinyin & Hán-Việt" : "Đọc hiểu chạm từ tra nghĩa",
-    },
-    {
-      href: "/writing",
-      icon: PenTool,
-      title: isZh ? "Viết & Chữ Hán" : "Luyện viết",
-      sub: isZh ? "Tập thứ tự nét & xếp câu HSK" : "Chấm luận AI & xếp câu",
-    },
-    {
       href: "/speaking",
       icon: Mic,
       title: "Luyện nói AI",
-      sub: isZh ? "Hội thoại tình huống & HSKK" : "Hội thoại AI & IELTS Speaking",
+      sub: isZh ? "Áp dụng ngữ pháp vào hội thoại & HSKK" : "Hội thoại AI & IELTS Speaking",
     },
   ];
 
@@ -180,6 +206,10 @@ export default function MainDashboardPage() {
               <Calendar className="h-3.5 w-3.5" />
               Ngày học thứ {plan?.day_number ?? 1}
             </span>
+            <span className="inline-flex items-center gap-1 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-400/40 px-2 py-0.5 text-amber-800 dark:text-amber-300 font-bold">
+              <BookOpen className="h-3.5 w-3.5" />
+              Trọng tâm: Ngữ pháp
+            </span>
             {plan && (
               <span className="text-stone-500 dark:text-slate-400">
                 Chặng {plan.current_unit_number}/{plan.total_units} • {plan.current_stage_code}
@@ -187,13 +217,11 @@ export default function MainDashboardPage() {
             )}
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-            Chào {cleanName}, lộ trình hôm nay đã sẵn sàng
+            Chào {cleanName}, bài học Ngữ pháp hôm nay đã sẵn sàng
           </h1>
           <p className="text-xs sm:text-sm text-stone-500 dark:text-slate-400">
             {plan?.motivation_message_vi ||
-              (isZh
-                ? "Học đều 3 bài chuyên đề rồi làm 1 Bài Kiểm Tra Chặng để giữ đà tiến bộ rõ ràng."
-                : "Hoàn thành bài học hôm nay để tiến gần hơn tới bài kiểm tra chặng tiếp theo.")}
+              "Nắm chắc công thức ngữ pháp hôm nay, luyện đặt câu rồi vượt mốc Kiểm tra Chặng."}
           </p>
         </div>
 
@@ -245,20 +273,349 @@ export default function MainDashboardPage() {
         </div>
       </section>
 
-      {/* HERO: Today's Lesson Spotlight (7 cols) + Daily Missions Checklist (5 cols) */}
+      {/* =====================================================================
+          STAR SECTION: TRỌNG TÂM NGỮ PHÁP HÔM NAY (Interactive Grammar Studio)
+         ===================================================================== */}
+      {grammarFocus && grammarPoints.length > 0 && activeGrammar && (
+        <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-none">
+          <div className="h-1.5 w-full bg-[#0F766E]" />
+          <div className="p-5 sm:p-6 space-y-5">
+            {/* Grammar Studio Header */}
+            <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 border-b border-stone-200 dark:border-slate-800 pb-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] px-2.5 py-1 text-xs font-bold text-white">
+                    <BookOpen className="h-3.5 w-3.5" />
+                    NGỮ PHÁP HÔM NAY
+                  </span>
+                  <span className="rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-stone-600 dark:text-slate-300">
+                    {grammarFocus.stage_label}
+                  </span>
+                </div>
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug pt-0.5">
+                  {grammarFocus.focus_title_vi}
+                </h2>
+                {grammarFocus.tip_vi && (
+                  <p className="text-xs text-stone-600 dark:text-slate-400 leading-relaxed">
+                    {grammarFocus.tip_vi}
+                  </p>
+                )}
+              </div>
+
+              {grammarFocus.linked_grammar_lesson_id && (
+                <Link
+                  href={`/lesson?id=${grammarFocus.linked_grammar_lesson_id}`}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-3.5 py-2 text-xs font-bold text-white shrink-0 transition"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>Học bài đầy đủ</span>
+                </Link>
+              )}
+            </div>
+
+            {/* 12-Col Split: Left 7 cols = Formula + Sai/Đúng + Audio Examples | Right 5 cols = 3-Question Quick Grammar Drill */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* LEFT: Grammar Points Tabs & Deep Dive */}
+              <div className="lg:col-span-7 space-y-4">
+                {/* Grammar Point Tabs */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {grammarPoints.map((gp, idx) => (
+                    <button
+                      key={gp.id}
+                      type="button"
+                      onClick={() => setActiveGrammarIdx(idx)}
+                      className={cn(
+                        "rounded-md border px-3 py-1.5 text-xs font-bold transition",
+                        activeGrammarIdx === idx
+                          ? "bg-[#0F766E] border-[#0F766E] text-white"
+                          : "bg-[#FAF9F5] dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]"
+                      )}
+                    >
+                      Công thức {idx + 1}/{grammarPoints.length}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Active Grammar Card */}
+                <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/85 dark:bg-slate-950/70 p-4 sm:p-5 space-y-4">
+                  <div className="space-y-2">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                      {activeGrammar.title}
+                    </h3>
+                    <div className="rounded-lg border border-teal-600/30 bg-teal-50/90 dark:bg-teal-950/40 px-3.5 py-2.5 text-sm sm:text-base font-bold font-hanzi text-[#0F766E] dark:text-teal-300">
+                      {activeGrammar.formula}
+                    </div>
+                    <p className="text-xs sm:text-sm text-stone-700 dark:text-slate-300 leading-relaxed">
+                      {activeGrammar.explanation_vi}
+                    </p>
+                  </div>
+
+                  {/* Sai vs Đúng Comparison Box */}
+                  {(activeGrammar.wrong_example || activeGrammar.right_example) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {activeGrammar.wrong_example && (
+                        <div className="rounded-lg border border-rose-300/70 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-950/25 p-3 space-y-1">
+                          <div className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>Lỗi thường gặp (Tránh nói)</span>
+                          </div>
+                          <div className="text-sm font-semibold font-hanzi text-rose-900 dark:text-rose-200 line-through decoration-rose-500/70">
+                            {activeGrammar.wrong_example}
+                          </div>
+                        </div>
+                      )}
+
+                      {activeGrammar.right_example && (
+                        <div className="rounded-lg border border-emerald-400/60 dark:border-emerald-500/35 bg-emerald-50/80 dark:bg-emerald-950/25 p-3 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Cách nói chuẩn bản xứ</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                speakNativeAudio(
+                                  activeGrammar.right_example,
+                                  activeLanguage
+                                )
+                              }
+                              className="inline-flex h-6 w-6 items-center justify-center rounded border border-emerald-500/30 bg-white dark:bg-slate-900 text-[#0F766E] dark:text-teal-300 hover:bg-teal-50 transition"
+                              title="Nghe câu chuẩn"
+                            >
+                              <Volume2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <div className="text-base font-bold font-hanzi text-slate-900 dark:text-white">
+                            {activeGrammar.right_example}
+                          </div>
+                          {activeGrammar.right_pinyin && (
+                            <div className="text-[11px] font-mono text-[#0F766E] dark:text-teal-400">
+                              {activeGrammar.right_pinyin}
+                            </div>
+                          )}
+                          {activeGrammar.right_meaning_vi && (
+                            <div className="text-[11px] text-stone-600 dark:text-slate-300">
+                              → {activeGrammar.right_meaning_vi}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Application Example Sentences */}
+                  {activeGrammar.examples.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                        Ví dụ áp dụng thực tế
+                      </div>
+                      <div className="space-y-2">
+                        {activeGrammar.examples.map((ex, eIdx) => (
+                          <div
+                            key={eIdx}
+                            className="flex items-start justify-between gap-3 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3"
+                          >
+                            <div className="space-y-0.5 min-w-0">
+                              <div className="text-base sm:text-lg font-bold font-hanzi text-slate-900 dark:text-white">
+                                {ex.hanzi}
+                              </div>
+                              {ex.pinyin && (
+                                <div className="text-xs font-mono text-[#0F766E] dark:text-teal-400">
+                                  {ex.pinyin}
+                                </div>
+                              )}
+                              {ex.meaning_vi && (
+                                <div className="text-xs text-stone-600 dark:text-slate-400">
+                                  → {ex.meaning_vi}
+                                </div>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => speakNativeAudio(ex.hanzi, activeLanguage)}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50 transition"
+                              title="Nghe phát âm ví dụ"
+                            >
+                              <Volume2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* RIGHT: Interactive 3-Question Quick Grammar Drill */}
+              {quickDrills.length > 0 && activeDrill && (
+                <div className="lg:col-span-5 rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/85 dark:bg-slate-950/70 p-4 sm:p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
+                          Luyện nhanh Ngữ pháp tại chỗ
+                        </span>
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                          Thực hành ngay ({drillsCorrectCount}/{quickDrills.length} đúng)
+                        </h3>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        {quickDrills.map((d, dIdx) => {
+                          const ans = drillAnswers[d.drill_id];
+                          const isRight = ans === d.correct_answer;
+                          return (
+                            <button
+                              key={d.drill_id}
+                              type="button"
+                              onClick={() => setActiveDrillIdx(dIdx)}
+                              className={cn(
+                                "h-6 w-6 rounded-md text-xs font-bold border transition",
+                                activeDrillIdx === dIdx
+                                  ? "bg-[#0F766E] border-[#0F766E] text-white"
+                                  : ans
+                                  ? isRight
+                                    ? "bg-emerald-100 dark:bg-emerald-950/60 border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
+                                    : "bg-rose-100 dark:bg-rose-950/60 border-rose-500/40 text-rose-800 dark:text-rose-300"
+                                  : "bg-white dark:bg-slate-900 border-stone-300 dark:border-slate-700 text-stone-600 dark:text-slate-300"
+                              )}
+                            >
+                              {dIdx + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="inline-flex rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-400/40 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                      Điểm ngữ pháp: {activeDrill.pattern_tag}
+                    </div>
+
+                    <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white font-hanzi leading-relaxed">
+                      {activeDrill.question}
+                    </p>
+
+                    <div className="space-y-2">
+                      {activeDrill.options.map((opt) => {
+                        const chosen = drillAnswers[activeDrill.drill_id];
+                        const isChosen = chosen === opt;
+                        const isCorrectOpt = opt === activeDrill.correct_answer;
+                        const answered = Boolean(chosen);
+
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() =>
+                              setDrillAnswers((prev) => ({
+                                ...prev,
+                                [activeDrill.drill_id]: opt,
+                              }))
+                            }
+                            className={cn(
+                              "w-full rounded-md border px-3 py-2.5 text-left text-xs sm:text-sm font-semibold font-hanzi transition flex items-center justify-between gap-2",
+                              answered && isCorrectOpt
+                                ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200"
+                                : answered && isChosen && !isCorrectOpt
+                                ? "border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200"
+                                : "border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]"
+                            )}
+                          >
+                            <span>{opt}</span>
+                            {answered && isCorrectOpt && (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                            )}
+                            {answered && isChosen && !isCorrectOpt && (
+                              <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {drillAnswers[activeDrill.drill_id] && (
+                      <div
+                        className={cn(
+                          "rounded-lg border p-3 text-xs leading-relaxed",
+                          drillAnswers[activeDrill.drill_id] ===
+                            activeDrill.correct_answer
+                            ? "border-emerald-500/35 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200"
+                            : "border-rose-400/40 bg-rose-50 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200"
+                        )}
+                      >
+                        <strong>
+                          {drillAnswers[activeDrill.drill_id] ===
+                          activeDrill.correct_answer
+                            ? "Chính xác! "
+                            : "Chưa đúng. "}
+                        </strong>
+                        {activeDrill.explanation_vi}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Drill Footer Controls */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-stone-200 dark:border-slate-800">
+                    {drillsAnsweredCount > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrillAnswers({});
+                          setActiveDrillIdx(0);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 dark:text-slate-400 hover:text-[#0F766E]"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Làm lại 3 câu</span>
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-stone-500 dark:text-slate-400">
+                        Chọn 1 đáp án để kiểm tra ngay
+                      </span>
+                    )}
+
+                    {activeDrillIdx < quickDrills.length - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveDrillIdx((i) => i + 1)}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#0F766E] bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-[#0F766E] dark:text-teal-300 hover:bg-teal-50 transition"
+                      >
+                        <span>Câu tiếp theo</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    ) : (
+                      primaryLesson && (
+                        <Link
+                          href={`/lesson?id=${primaryLesson.lesson_id}`}
+                          className="inline-flex items-center gap-1 rounded-md bg-[#0F766E] hover:bg-teal-800 px-3 py-1.5 text-xs font-bold text-white transition"
+                        >
+                          <span>Làm trọn bài (+{primaryLesson.xp_reward} XP)</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* MIDDLE ROW: Today's Lesson Roadmap Track (7 cols) + Grammar-First Daily Missions (5 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* LEFT: Today's Lesson & Current Unit Milestone Track */}
         <section className="lg:col-span-7 rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-none flex flex-col justify-between">
           <div>
-            {/* Accent Top Bar */}
             <div
               className={cn(
-                "h-1.5 w-full",
+                "h-1 w-full",
                 isCheckpointToday ? "bg-amber-500" : "bg-[#0F766E]"
               )}
             />
 
-            <div className="p-5 sm:p-6 space-y-5">
+            <div className="p-5 sm:p-6 space-y-4">
               {/* Top Meta Badges */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -278,7 +635,7 @@ export default function MainDashboardPage() {
                     ) : (
                       <>
                         <Compass className="h-3.5 w-3.5" />
-                        BÀI HỌC HÔM NAY
+                        BÀI HỌC TRÊN LỘ TRÌNH
                       </>
                     )}
                   </span>
@@ -299,15 +656,15 @@ export default function MainDashboardPage() {
 
               {/* Active Lesson Info */}
               {primaryLesson ? (
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <div className="text-xs font-semibold text-stone-500 dark:text-slate-400">
                     {plan?.current_unit_title}
                   </div>
-                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white leading-snug">
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">
                     {primaryLesson.title}
                   </h2>
                   {data.recommended_next_lesson?.summary && (
-                    <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-400 leading-relaxed">
+                    <p className="text-xs text-stone-600 dark:text-slate-400 leading-relaxed">
                       {data.recommended_next_lesson.summary}
                     </p>
                   )}
@@ -444,7 +801,7 @@ export default function MainDashboardPage() {
                 className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
               >
                 <Compass className="h-3.5 w-3.5 text-[#0F766E] dark:text-teal-400" />
-                <span>Xem toàn bộ lộ trình</span>
+                <span>Xem bản đồ 12 Chặng</span>
               </Link>
               {primaryLesson && (
                 <Link
@@ -455,7 +812,7 @@ export default function MainDashboardPage() {
                   <span>
                     {isCheckpointToday
                       ? "Làm Bài Kiểm Tra Chặng ngay"
-                      : "Bắt đầu Bài học hôm nay"}
+                      : "Vào Bài học Ngữ pháp hôm nay"}
                   </span>
                 </Link>
               )}
@@ -463,16 +820,16 @@ export default function MainDashboardPage() {
           </div>
         </section>
 
-        {/* RIGHT: Daily Missions Checklist & Pace Selector */}
+        {/* RIGHT: Grammar-Focused Daily Missions Checklist & Pace Selector */}
         <section className="lg:col-span-5 rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4 shadow-none">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  Nhiệm vụ hôm nay
+                  Nhiệm vụ Ngữ pháp hôm nay
                 </h2>
                 <p className="text-xs text-stone-500 dark:text-slate-400">
-                  Hoàn thành đủ 3 bước mỗi ngày để duy trì động lực
+                  Học công thức → Luyện xếp câu → Chốt kiểm tra chặng
                 </p>
               </div>
               <span className="rounded-md border border-teal-600/25 bg-teal-50 dark:bg-teal-950/50 px-2.5 py-1 text-xs font-bold text-[#0F766E] dark:text-teal-300">
@@ -480,7 +837,6 @@ export default function MainDashboardPage() {
               </span>
             </div>
 
-            {/* Thin Daily Mission Bar */}
             <div className="h-2 w-full rounded bg-stone-100 dark:bg-slate-800 overflow-hidden">
               <div
                 className="h-full bg-[#0F766E] transition-all duration-300"
@@ -488,7 +844,6 @@ export default function MainDashboardPage() {
               />
             </div>
 
-            {/* 3 Concrete Clickable Missions */}
             <div className="space-y-2.5">
               {(plan?.daily_missions || []).map((mission, idx) => (
                 <Link
@@ -696,6 +1051,24 @@ export default function MainDashboardPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Link
+              href={`/vocabulary?tab=quiz&level=${encodeURIComponent(practiceLevel)}`}
+              className="group rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/70 dark:bg-slate-950/60 hover:border-[#0F766E] p-3.5 flex flex-col justify-between gap-2.5 transition"
+            >
+              <div className="space-y-1.5">
+                <ClipboardCheck className="h-4 w-4 text-[#0F766E] dark:text-teal-400" />
+                <div className="text-xs font-bold text-slate-900 dark:text-white">
+                  Điền từ vào câu
+                </div>
+                <p className="text-[11px] text-stone-500 dark:text-slate-400 leading-snug">
+                  Áp dụng cấu trúc ngữ pháp vào ngữ cảnh thực tế {practiceLevelLabel}.
+                </p>
+              </div>
+              <span className="text-[11px] font-bold text-[#0F766E] dark:text-teal-400 group-hover:underline">
+                Làm bài tập →
+              </span>
+            </Link>
+
+            <Link
               href={`/vocabulary?tab=flashcard&level=${encodeURIComponent(practiceLevel)}`}
               className="group rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/70 dark:bg-slate-950/60 hover:border-[#0F766E] p-3.5 flex flex-col justify-between gap-2.5 transition"
             >
@@ -714,24 +1087,6 @@ export default function MainDashboardPage() {
             </Link>
 
             <Link
-              href={`/vocabulary?tab=quiz&level=${encodeURIComponent(practiceLevel)}`}
-              className="group rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/70 dark:bg-slate-950/60 hover:border-[#0F766E] p-3.5 flex flex-col justify-between gap-2.5 transition"
-            >
-              <div className="space-y-1.5">
-                <ClipboardCheck className="h-4 w-4 text-[#0F766E] dark:text-teal-400" />
-                <div className="text-xs font-bold text-slate-900 dark:text-white">
-                  Bài tập Điền từ
-                </div>
-                <p className="text-[11px] text-stone-500 dark:text-slate-400 leading-snug">
-                  Điền từ vào câu, chọn nghĩa và ghép cặp theo cấp độ.
-                </p>
-              </div>
-              <span className="text-[11px] font-bold text-[#0F766E] dark:text-teal-400 group-hover:underline">
-                Làm bài tập →
-              </span>
-            </Link>
-
-            <Link
               href="/exams"
               className="group rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/70 dark:bg-slate-950/60 hover:border-[#0F766E] p-3.5 flex flex-col justify-between gap-2.5 transition"
             >
@@ -741,7 +1096,7 @@ export default function MainDashboardPage() {
                   {isZh ? "Đề thi thử HSK" : "Đề TOEIC / IELTS"}
                 </div>
                 <p className="text-[11px] text-stone-500 dark:text-slate-400 leading-snug">
-                  Thi thử tổng hợp có chấm điểm & giải thích chi tiết.
+                  Thi thử tổng hợp có chấm điểm & giải thích chi tiết ngữ pháp.
                 </p>
               </div>
               <span className="text-[11px] font-bold text-[#0F766E] dark:text-teal-400 group-hover:underline">

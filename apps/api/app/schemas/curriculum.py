@@ -148,6 +148,43 @@ class TodayMissionItem(BaseModel):
     category: Literal["lesson", "checkpoint", "vocab", "skill"] = "lesson"
 
 
+class GrammarExampleItem(BaseModel):
+    hanzi: str
+    pinyin: str = ""
+    meaning_vi: str = ""
+
+
+class TodayGrammarPoint(BaseModel):
+    id: str
+    title: str
+    formula: str
+    explanation_vi: str
+    wrong_example: str = ""
+    right_example: str = ""
+    right_pinyin: str = ""
+    right_meaning_vi: str = ""
+    examples: list[GrammarExampleItem] = Field(default_factory=list)
+
+
+class TodayGrammarDrill(BaseModel):
+    drill_id: str
+    pattern_tag: str
+    question: str
+    options: list[str] = Field(default_factory=list)
+    correct_answer: str
+    explanation_vi: str
+
+
+class TodayGrammarFocusSchema(BaseModel):
+    focus_title_vi: str
+    stage_label: str
+    tip_vi: str = ""
+    grammar_points: list[TodayGrammarPoint] = Field(default_factory=list)
+    quick_drills: list[TodayGrammarDrill] = Field(default_factory=list)
+    linked_grammar_lesson_id: uuid.UUID | None = None
+    linked_grammar_lesson_title: str | None = None
+
+
 class TodayStudyPlanSchema(BaseModel):
     language_code: str
     day_number: int
@@ -178,6 +215,7 @@ class TodayStudyPlanSchema(BaseModel):
     completed_missions_count: int = 0
     motivation_message_vi: str = ""
     practice_level_code: str = "HSK2-1"
+    grammar_focus: TodayGrammarFocusSchema | None = None
 
 
 class RoadmapResponse(BaseModel):
@@ -222,6 +260,7 @@ class LessonDetailResponse(BaseModel):
     checkpoint_title: str | None = None
     unit_steps: list[UnitStepNode] = Field(default_factory=list)
     practice_level_code: str = "HSK2-1"
+    grammar_spotlight: list[TodayGrammarPoint] = Field(default_factory=list)
     contents: list[LessonContentResponse]
     exercises: list[ExercisePublicSchema]
     vocabulary_items: list[dict[str, Any]]

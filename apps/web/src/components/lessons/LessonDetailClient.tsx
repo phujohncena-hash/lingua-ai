@@ -9,6 +9,8 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   Eye,
   Lock,
@@ -47,6 +49,10 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
   const [showMeaningVi, setShowMeaningVi] = useState<boolean>(true);
   const [showStrokeOrder, setShowStrokeOrder] = useState<boolean>(true);
 
+  // Grammar-first UI state
+  const [activeSpotlightIdx, setActiveSpotlightIdx] = useState<number>(0);
+  const [showVocabDrawer, setShowVocabDrawer] = useState<boolean>(false);
+
   // Quiz answers state
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>(
     {}
@@ -73,6 +79,8 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
     setGradingResult(null);
     setSelectedAnswers({});
     setRemedialAnswers({});
+    setActiveSpotlightIdx(0);
+    setShowVocabDrawer(false);
 
     apiClient
       .getLessonDetail(lessonId)
@@ -151,9 +159,16 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
     setGradingResult(null);
     setSelectedAnswers({});
     setRemedialAnswers({});
+    setActiveSpotlightIdx(0);
+    setShowVocabDrawer(false);
   };
 
   const practiceLevel = lesson.practice_level_code || "HSK2-1";
+  const grammarSpotlight = lesson.grammar_spotlight || [];
+  const activeSpotlight =
+    grammarSpotlight[
+      Math.min(activeSpotlightIdx, Math.max(0, grammarSpotlight.length - 1))
+    ];
 
   return (
     <div className="space-y-6 pb-16">
@@ -347,6 +362,145 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
           </div>
         </div>
       </div>
+
+      {/* GRAMMAR-FIRST SPOTLIGHT: Formula + Sai vs Đúng + Clickable Audio Examples */}
+      {grammarSpotlight.length > 0 && activeSpotlight && (
+        <section className="rounded-xl border border-teal-600/30 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-none space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-slate-800 pb-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded bg-teal-50 dark:bg-teal-950/50 border border-teal-600/25 px-2 py-0.5 text-[11px] font-bold text-[#0F766E] dark:text-teal-300">
+                <BookOpen className="h-3.5 w-3.5" />
+                TRỌNG TÂM NGỮ PHÁP CHẶNG {lesson.unit_number ?? 1}
+              </span>
+              <h2 className="mt-1 text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                Công thức Cốt lõi & So sánh Lỗi hay gặp (Sai → Đúng)
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {grammarSpotlight.map((gp, idx) => (
+                <button
+                  key={gp.id}
+                  type="button"
+                  onClick={() => setActiveSpotlightIdx(idx)}
+                  className={cn(
+                    "rounded-md border px-2.5 py-1 text-xs font-bold transition",
+                    activeSpotlightIdx === idx
+                      ? "bg-[#0F766E] border-[#0F766E] text-white"
+                      : "bg-[#FAF9F5] dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]"
+                  )}
+                >
+                  Công thức {idx + 1}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/85 dark:bg-slate-950/70 p-4 sm:p-5 space-y-4">
+            <div className="space-y-2">
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                {activeSpotlight.title}
+              </h3>
+              <div className="rounded-lg border border-teal-600/30 bg-teal-50/90 dark:bg-teal-950/40 px-3.5 py-2.5 text-sm sm:text-base font-bold font-hanzi text-[#0F766E] dark:text-teal-300">
+                {activeSpotlight.formula}
+              </div>
+              <p className="text-xs sm:text-sm text-stone-700 dark:text-slate-300 leading-relaxed">
+                {activeSpotlight.explanation_vi}
+              </p>
+            </div>
+
+            {(activeSpotlight.wrong_example || activeSpotlight.right_example) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {activeSpotlight.wrong_example && (
+                  <div className="rounded-lg border border-rose-300/70 dark:border-rose-500/30 bg-rose-50/80 dark:bg-rose-950/25 p-3 space-y-1">
+                    <div className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                      <XCircle className="h-3.5 w-3.5" />
+                      <span>Lỗi thường gặp (Tránh nói)</span>
+                    </div>
+                    <div className="text-sm font-semibold font-hanzi text-rose-900 dark:text-rose-200 line-through decoration-rose-500/70">
+                      {activeSpotlight.wrong_example}
+                    </div>
+                  </div>
+                )}
+
+                {activeSpotlight.right_example && (
+                  <div className="rounded-lg border border-emerald-400/60 dark:border-emerald-500/35 bg-emerald-50/80 dark:bg-emerald-950/25 p-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Câu chuẩn ngữ pháp</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakNativeAudio(
+                            activeSpotlight.right_example,
+                            lesson.language_code
+                          )
+                        }
+                        className="inline-flex h-6 w-6 items-center justify-center rounded border border-emerald-500/30 bg-white dark:bg-slate-900 text-[#0F766E] dark:text-teal-300 hover:bg-teal-50"
+                        title="Nghe câu chuẩn"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="text-base font-bold font-hanzi text-slate-900 dark:text-white">
+                      {activeSpotlight.right_example}
+                    </div>
+                    {showPhonetic && activeSpotlight.right_pinyin && (
+                      <div className="text-xs font-mono text-[#0F766E] dark:text-teal-400">
+                        {activeSpotlight.right_pinyin}
+                      </div>
+                    )}
+                    {showMeaningVi && activeSpotlight.right_meaning_vi && (
+                      <div className="text-xs text-stone-600 dark:text-slate-300">
+                        → {activeSpotlight.right_meaning_vi}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeSpotlight.examples.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {activeSpotlight.examples.map((ex, eIdx) => (
+                  <div
+                    key={eIdx}
+                    className="flex items-start justify-between gap-3 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3"
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="text-base font-bold font-hanzi text-slate-900 dark:text-white">
+                        {ex.hanzi}
+                      </div>
+                      {showPhonetic && ex.pinyin && (
+                        <div className="text-xs font-mono text-[#0F766E] dark:text-teal-400">
+                          {ex.pinyin}
+                        </div>
+                      )}
+                      {showMeaningVi && ex.meaning_vi && (
+                        <div className="text-xs text-stone-600 dark:text-slate-400">
+                          → {ex.meaning_vi}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speakNativeAudio(ex.hanzi, lesson.language_code)
+                      }
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50"
+                      title="Nghe ví dụ"
+                    >
+                      <Volume2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Lesson Content Blocks — Fixed Crisp Light & Dark Contrast */}
       <div className="space-y-5">
@@ -638,93 +792,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
         })}
       </div>
 
-      {/* Level-Matched Key Vocabulary Bank (shown for regular lessons to reinforce study) */}
-      {!lesson.is_gatekeeper &&
-        lesson.vocabulary_items &&
-        lesson.vocabulary_items.length > 0 && (
-          <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-none space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 dark:border-slate-800 pb-3">
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <BookOpen className="h-4 w-4 text-[#0F766E] dark:text-teal-400" />
-                  <span>
-                    Từ vựng trọng tâm của bài ({lesson.vocabulary_items.length} từ)
-                  </span>
-                </h2>
-                <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
-                  Nghe phát âm chuẩn, ghi nhớ âm Hán-Việt và ví dụ gắn liền với chặng {lesson.level_code}.
-                </p>
-              </div>
-              <Link
-                href={`/vocabulary?tab=flashcard&level=${encodeURIComponent(practiceLevel)}`}
-                className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-[#0F766E] dark:text-teal-300 hover:border-[#0F766E] transition"
-              >
-                <span>Ôn Flashcard chặng này</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {lesson.vocabulary_items.map((v) => {
-                const strokes =
-                  typeof v.metadata?.strokes === "number" ? v.metadata.strokes : null;
-                return (
-                  <div
-                    key={v.id}
-                    className="rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/80 dark:bg-slate-950/60 p-3.5 space-y-1.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xl font-bold font-hanzi text-slate-900 dark:text-white">
-                            {v.term}
-                          </span>
-                          {strokes && strokes > 0 && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-medium">
-                              {strokes} nét
-                            </span>
-                          )}
-                        </div>
-                        {showPhonetic && v.phonetic && (
-                          <div className="text-xs font-mono font-semibold text-[#0F766E] dark:text-teal-400">
-                            {v.phonetic}
-                          </div>
-                        )}
-                        {showSinoViet && v.sino_vietnamese && (
-                          <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                            Hán-Việt: {v.sino_vietnamese}
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          speakNativeAudio(v.term, lesson.language_code)
-                        }
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50 transition"
-                        title="Nghe phát âm"
-                      >
-                        <Volume2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    {showMeaningVi && (
-                      <div className="text-xs text-slate-800 dark:text-slate-200 font-medium">
-                        {v.meaning_vi}
-                      </div>
-                    )}
-                    {v.example_target && (
-                      <div className="text-xs text-stone-600 dark:text-slate-400 border-t border-stone-200/70 dark:border-slate-800 pt-1.5 font-hanzi line-clamp-2">
-                        {v.example_target}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-      {/* Interactive Practice or Milestone Checkpoint Quiz Section */}
+      {/* Interactive Practice or Milestone Checkpoint Quiz Section (Right After Grammar!) */}
       {activeExercise && (
         <section
           id="lesson-quiz-section"
@@ -1040,6 +1108,108 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
           )}
         </section>
       )}
+
+      {/* Collapsible Supporting Vocabulary Drawer (Tucked cleanly below Grammar Practice!) */}
+      {!lesson.is_gatekeeper &&
+        lesson.vocabulary_items &&
+        lesson.vocabulary_items.length > 0 && (
+          <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-none">
+            <button
+              type="button"
+              onClick={() => setShowVocabDrawer((v) => !v)}
+              className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-stone-50 dark:hover:bg-slate-800/50 transition"
+            >
+              <div className="flex items-center gap-2.5">
+                <BookOpen className="h-4 w-4 text-[#0F766E] dark:text-teal-400 shrink-0" />
+                <div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">
+                    Từ vựng bổ trợ để ghép mẫu câu ({lesson.vocabulary_items.length} từ)
+                  </div>
+                  <div className="text-xs text-stone-500 dark:text-slate-400">
+                    Bấm để mở rộng danh sách từ vựng kèm Pinyin, Hán-Việt và ví dụ áp dụng
+                  </div>
+                </div>
+              </div>
+              {showVocabDrawer ? (
+                <ChevronUp className="h-4 w-4 text-stone-500 shrink-0" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-stone-500 shrink-0" />
+              )}
+            </button>
+
+            {showVocabDrawer && (
+              <div className="px-5 pb-5 pt-3 border-t border-stone-200 dark:border-slate-800 space-y-4">
+                <div className="flex justify-end">
+                  <Link
+                    href={`/vocabulary?tab=flashcard&level=${encodeURIComponent(practiceLevel)}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-[#0F766E] dark:text-teal-300 hover:border-[#0F766E] transition"
+                  >
+                    <span>Ôn Flashcard chặng này</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {lesson.vocabulary_items.map((v) => {
+                    const strokes =
+                      typeof v.metadata?.strokes === "number" ? v.metadata.strokes : null;
+                    return (
+                      <div
+                        key={v.id}
+                        className="rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/80 dark:bg-slate-950/60 p-3.5 space-y-1.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xl font-bold font-hanzi text-slate-900 dark:text-white">
+                                {v.term}
+                              </span>
+                              {strokes && strokes > 0 && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-medium">
+                                  {strokes} nét
+                                </span>
+                              )}
+                            </div>
+                            {showPhonetic && v.phonetic && (
+                              <div className="text-xs font-mono font-semibold text-[#0F766E] dark:text-teal-400">
+                                {v.phonetic}
+                              </div>
+                            )}
+                            {showSinoViet && v.sino_vietnamese && (
+                              <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                                Hán-Việt: {v.sino_vietnamese}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              speakNativeAudio(v.term, lesson.language_code)
+                            }
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50 transition"
+                            title="Nghe phát âm"
+                          >
+                            <Volume2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        {showMeaningVi && (
+                          <div className="text-xs text-slate-800 dark:text-slate-200 font-medium">
+                            {v.meaning_vi}
+                          </div>
+                        )}
+                        {v.example_target && (
+                          <div className="text-xs text-stone-600 dark:text-slate-400 border-t border-stone-200/70 dark:border-slate-800 pt-1.5 font-hanzi line-clamp-2">
+                            {v.example_target}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
     </div>
   );
 }

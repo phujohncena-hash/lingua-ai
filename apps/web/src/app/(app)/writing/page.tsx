@@ -501,7 +501,7 @@ export default function AIWritingAndHanziPage() {
         <div className="lg:col-span-5 space-y-6">
           {/* Sentence Reordering */}
           {selectedReorder && (
-            <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-5 space-y-4 shadow-none">
+            <div id="sentence-reorder" className="scroll-mt-20 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-5 space-y-4 shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-[#0F172A] dark:text-white flex items-center gap-2">
                   <Shuffle className="w-4 h-4 text-[#0F766E] dark:text-teal-400 shrink-0" />

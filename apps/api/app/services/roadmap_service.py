@@ -20,6 +20,7 @@ from app.models.vocabulary import UserVocabulary, Vocabulary
 from app.schemas.curriculum import (
     ExercisePublicSchema,
     ExerciseQuestionPublicSchema,
+    GrammarExampleItem,
     LessonContentResponse,
     LessonDetailResponse,
     NextCheckpointInfo,
@@ -27,10 +28,14 @@ from app.schemas.curriculum import (
     RoadmapLessonNode,
     RoadmapLevelNode,
     RoadmapResponse,
+    TodayGrammarDrill,
+    TodayGrammarFocusSchema,
+    TodayGrammarPoint,
     TodayMissionItem,
     TodayStudyPlanSchema,
     UnitStepNode,
 )
+from app.services.zh_grammar_focus_bank import get_grammar_focus_for_unit
 
 
 def _is_today_utc(dt: datetime | None) -> bool:
@@ -440,7 +445,7 @@ async def build_today_study_plan(
         language_code, active_level.code, active_course.order_index
     )
 
-    # Build 3 concrete daily missions
+    # Build 3 concrete daily missions (Grammar-First Focus!)
     missions: list[TodayMissionItem] = []
     if primary_node is not None:
         is_cp_today = primary_node.is_gatekeeper
@@ -448,9 +453,9 @@ async def build_today_study_plan(
             TodayMissionItem(
                 mission_id="daily_lesson",
                 title_vi=(
-                    f"Chinh phục {primary_node.short_label}"
+                    f"Chinh phục {primary_node.short_label} (Tổng hợp Ngữ pháp)"
                     if is_cp_today
-                    else f"Học {primary_node.short_label} hôm nay"
+                    else f"Học Ngữ pháp & Hoàn thành {primary_node.short_label}"
                 ),
                 subtitle_vi=(
                     f"Đạt >= 80% để mở khóa Chặng {min(total_units, active_unit_number + 1)}!"
@@ -460,7 +465,7 @@ async def build_today_study_plan(
                 completed=(completed_today_count >= 1),
                 xp_reward=primary_node.xp_reward,
                 action_href=f"/lesson?id={primary_node.lesson_id}",
-                action_label_vi="Làm bài kiểm tra" if is_cp_today else "Vào học ngay",
+                action_label_vi="Làm bài kiểm tra" if is_cp_today else "Vào học ngữ pháp",
                 category="checkpoint" if is_cp_today else "lesson",
             )
         )
@@ -469,7 +474,7 @@ async def build_today_study_plan(
             TodayMissionItem(
                 mission_id="daily_lesson",
                 title_vi="Hoàn thành toàn bộ lộ trình!",
-                subtitle_vi="Bạn đã chinh phục tất cả bài học hiện có. Hãy ôn lại hoặc luyện đề HSK!",
+                subtitle_vi="Bạn đã chinh phục tất cả bài học hiện có. Hãy ôn lại ngữ pháp hoặc luyện đề HSK!",
                 completed=True,
                 xp_reward=100,
                 action_href="/exams",
@@ -481,18 +486,14 @@ async def build_today_study_plan(
     vocab_label = practice_level.replace("HSK2-", "HSK ").replace("HSK3-L", "HSK 3.0 Cấp ")
     missions.append(
         TodayMissionItem(
-            mission_id="daily_vocab",
-            title_vi=f"Ôn từ vựng Flashcard ({vocab_label})",
-            subtitle_vi=(
-                f"Đã ôn {vocab_reviewed_today} thẻ hôm nay — giữ trí nhớ bền vững bằng FSRS!"
-                if vocab_reviewed_today > 0
-                else f"Lật nhanh 15–20 thẻ từ vựng trọng tâm của chặng {vocab_label}."
-            ),
-            completed=(vocab_reviewed_today >= 5),
-            xp_reward=40,
-            action_href=f"/vocabulary?tab=flashcard&level={practice_level}",
-            action_label_vi="Ôn Flashcard",
-            category="vocab",
+            mission_id="daily_grammar_reorder",
+            title_vi=f"Luyện Xếp câu & Cấu trúc Ngữ pháp ({vocab_label})",
+            subtitle_vi="Thực hành sắp xếp trật tự câu chuẩn tiếng Trung (连词成句) và áp dụng công thức vừa học.",
+            completed=(today_studied_minutes >= daily_goal_minutes),
+            xp_reward=45,
+            action_href="/writing#sentence-reorder",
+            action_label_vi="Luyện xếp câu",
+            category="skill",
         )
     )
 
@@ -501,7 +502,7 @@ async def build_today_study_plan(
             TodayMissionItem(
                 mission_id="daily_checkpoint_or_quiz",
                 title_vi=f"Sẵn sàng Kiểm tra Chặng {next_checkpoint.checkpoint_number}!",
-                subtitle_vi=f"Hoàn thành mốc kiểm tra để nhận +{next_checkpoint.xp_reward} XP và sang chặng mới.",
+                subtitle_vi=f"Hoàn thành mốc kiểm tra ngữ pháp & tổng hợp để nhận +{next_checkpoint.xp_reward} XP.",
                 completed=False,
                 xp_reward=next_checkpoint.xp_reward,
                 action_href=f"/lesson?id={next_checkpoint.lesson_id}",
@@ -513,19 +514,58 @@ async def build_today_study_plan(
         missions.append(
             TodayMissionItem(
                 mission_id="daily_checkpoint_or_quiz",
-                title_vi=f"Đạt mục tiêu {daily_goal_minutes} phút học hôm nay",
+                title_vi=f"Điền từ vào câu theo ngữ cảnh ({vocab_label})",
                 subtitle_vi=(
-                    f"Tuyệt vời! Bạn đã đạt {today_studied_minutes}/{daily_goal_minutes} phút hôm nay."
-                    if today_studied_minutes >= daily_goal_minutes
-                    else f"Hiện tại {today_studied_minutes}/{daily_goal_minutes} phút — luyện thêm Điền từ hoặc Nghe nhanh."
+                    f"Đã ôn {vocab_reviewed_today} lượt hôm nay — luyện thêm điền từ vào câu hoàn chỉnh để nhớ cấu trúc."
+                    if vocab_reviewed_today > 0
+                    else f"Luyện bài tập điền từ vào chỗ trống trong câu mẫu ({vocab_label}) để nhớ ngữ pháp sâu hơn."
                 ),
-                completed=(today_studied_minutes >= daily_goal_minutes),
+                completed=(vocab_reviewed_today >= 5),
                 xp_reward=35,
                 action_href=f"/vocabulary?tab=quiz&level={practice_level}",
-                action_label_vi="Luyện bài tập",
-                category="skill",
+                action_label_vi="Điền câu ngay",
+                category="vocab",
             )
         )
+
+    # Build Today's Grammar Focus Deep-Dive Package
+    raw_grammar_pack = get_grammar_focus_for_unit(language_code, active_unit_number)
+    linked_grammar_id: uuid.UUID | None = primary_node.lesson_id if primary_node else None
+    linked_grammar_title: str | None = primary_node.title if primary_node else None
+    # Prefer the earliest unlocked grammar lesson if current lesson is unlocked, else primary lesson
+    if primary_idx is not None and primary_node and primary_node.lesson_type != "grammar":
+        for idx in range(primary_idx, len(ordered_rows)):
+            l_item, _c, _lv, _p = ordered_rows[idx]
+            p_item = progress_map.get(l_item.id)
+            if l_item.lesson_type == "grammar" and p_item and p_item.status != "locked":
+                linked_grammar_id = l_item.id
+                linked_grammar_title = l_item.title
+                break
+
+    grammar_focus = TodayGrammarFocusSchema(
+        focus_title_vi=raw_grammar_pack["focus_title_vi"],
+        stage_label=raw_grammar_pack["stage_label"],
+        tip_vi=raw_grammar_pack.get("tip_vi", ""),
+        grammar_points=[
+            TodayGrammarPoint(
+                id=gp["id"],
+                title=gp["title"],
+                formula=gp["formula"],
+                explanation_vi=gp["explanation_vi"],
+                wrong_example=gp.get("wrong_example", ""),
+                right_example=gp.get("right_example", ""),
+                right_pinyin=gp.get("right_pinyin", ""),
+                right_meaning_vi=gp.get("right_meaning_vi", ""),
+                examples=[GrammarExampleItem(**ex) for ex in gp.get("examples", [])],
+            )
+            for gp in raw_grammar_pack.get("grammar_points", [])
+        ],
+        quick_drills=[
+            TodayGrammarDrill(**qd) for qd in raw_grammar_pack.get("quick_drills", [])
+        ],
+        linked_grammar_lesson_id=linked_grammar_id,
+        linked_grammar_lesson_title=linked_grammar_title,
+    )
 
     completed_missions_count = sum(1 for m in missions if m.completed)
 
@@ -537,18 +577,17 @@ async def build_today_study_plan(
         )
     elif next_checkpoint and next_checkpoint.is_ready:
         motivation_msg = (
-            f"Bạn đã học xong toàn bộ bài của Chặng {active_unit_number}! "
+            f"Bạn đã nắm xong 3 bài của Chặng {active_unit_number}! "
             f"Hôm nay hãy chinh phục Kiểm tra Chặng {next_checkpoint.checkpoint_number} (>= 80%) để mở khóa Chặng mới!"
         )
     elif next_checkpoint:
         motivation_msg = (
-            f"Còn {next_checkpoint.lessons_remaining} bài học nữa là mở khóa "
-            f"Kiểm tra Chặng {next_checkpoint.checkpoint_number} (+{next_checkpoint.xp_reward} XP). "
-            "Học đều mỗi ngày 1 bài là bạn sẽ về đích rất nhanh!"
+            f"Hôm nay tập trung nắm vững {len(grammar_focus.grammar_points)} công thức Ngữ pháp cốt lõi • "
+            f"Còn {next_checkpoint.lessons_remaining} bài nữa đến Kiểm tra Chặng {next_checkpoint.checkpoint_number}!"
         )
     else:
         motivation_msg = (
-            f"Tiếp tục đà học {current_streak_days} ngày liên tiếp với {primary_node.short_label} hôm nay!"
+            f"Tiếp tục đà học {current_streak_days} ngày liên tiếp với trọng tâm Ngữ pháp {primary_node.short_label} hôm nay!"
         )
 
     roadmap_pct = (
@@ -586,6 +625,7 @@ async def build_today_study_plan(
         completed_missions_count=completed_missions_count,
         motivation_message_vi=motivation_msg,
         practice_level_code=practice_level,
+        grammar_focus=grammar_focus,
     )
 
 
@@ -955,6 +995,22 @@ async def get_lesson_detail(
         for ex in lesson.exercises
     ]
 
+    unit_grammar_pack = get_grammar_focus_for_unit(path.language_code, unit_number)
+    grammar_spotlight = [
+        TodayGrammarPoint(
+            id=gp["id"],
+            title=gp["title"],
+            formula=gp["formula"],
+            explanation_vi=gp["explanation_vi"],
+            wrong_example=gp.get("wrong_example", ""),
+            right_example=gp.get("right_example", ""),
+            right_pinyin=gp.get("right_pinyin", ""),
+            right_meaning_vi=gp.get("right_meaning_vi", ""),
+            examples=[GrammarExampleItem(**ex) for ex in gp.get("examples", [])],
+        )
+        for gp in unit_grammar_pack.get("grammar_points", [])
+    ]
+
     return LessonDetailResponse(
         id=lesson.id,
         slug=lesson.slug,
@@ -984,6 +1040,7 @@ async def get_lesson_detail(
         checkpoint_title=checkpoint_title,
         unit_steps=unit_steps,
         practice_level_code=practice_level,
+        grammar_spotlight=grammar_spotlight,
         contents=[
             LessonContentResponse.model_validate(c)
             for c in sorted(lesson.contents, key=lambda item: item.order_index)
