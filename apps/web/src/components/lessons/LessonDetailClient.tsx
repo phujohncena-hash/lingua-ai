@@ -30,6 +30,15 @@ import { cn, speakNativeAudio } from "@/lib/utils";
 import { useApp } from "@/context/app-context";
 import { IpaBadge } from "@/components/IpaBadge";
 
+const FRIENDLY_LEVEL_LABEL: Record<string, string> = {
+  PINYIN: "Pinyin",
+  "HSK3-L1": "HSK 1–2",
+  "HSK3-L2": "HSK 3",
+  "HSK3-L3": "HSK 4",
+  "HSK3-L4-L6": "HSK 5–6",
+  "HSK3-L7-L9": "HSK 7–9",
+};
+
 export function LessonDetailClient({ paramId }: { paramId?: string }) {
   const params = useParams<{ id?: string }>();
   const searchParams = useSearchParams();
@@ -188,7 +197,9 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                 className="inline-flex items-center gap-1.5 font-semibold text-[#0F766E] dark:text-teal-400 hover:underline transition"
               >
                 <ArrowLeft className="h-4 w-4" />
-                <span>Lộ trình ({lesson.level_code})</span>
+                <span>
+                  Lộ trình ({FRIENDLY_LEVEL_LABEL[lesson.level_code] || lesson.level_code})
+                </span>
               </Link>
               <span className="text-stone-300 dark:text-slate-700">•</span>
               <span className="font-semibold text-stone-600 dark:text-slate-400">

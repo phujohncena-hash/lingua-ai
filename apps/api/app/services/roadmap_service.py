@@ -107,9 +107,25 @@ async def ensure_user_progress_initialized(
         for p in progress_map.values()
     )
 
+    # Map which courses already have a later lesson unlocked (for seamless upgrade of existing users)
+    max_unlocked_order_by_course: dict[uuid.UUID, int] = {}
+    for lesson, course, _level, _path in ordered_lessons:
+        ep = progress_map.get(lesson.id)
+        if ep is not None and ep.status != "locked":
+            prev_max = max_unlocked_order_by_course.get(course.id, 0)
+            if lesson.order_index > prev_max:
+                max_unlocked_order_by_course[course.id] = lesson.order_index
+
     for idx, (lesson, course, level, _path) in enumerate(ordered_lessons):
         if lesson.id not in progress_map:
-            initial_status = "unlocked" if (idx == 0 and not has_any_unlocked) else "locked"
+            course_already_open_past_this = (
+                max_unlocked_order_by_course.get(course.id, 0) > lesson.order_index
+            )
+            initial_status = (
+                "unlocked"
+                if ((idx == 0 and not has_any_unlocked) or course_already_open_past_this)
+                else "locked"
+            )
             prog = LearningProgress(
                 user_id=user_id,
                 language_code=language_code,
@@ -130,6 +146,14 @@ async def ensure_user_progress_initialized(
             if existing_prog.course_id != course.id or existing_prog.level_id != level.id:
                 existing_prog.course_id = course.id
                 existing_prog.level_id = level.id
+                changed = True
+            # Repair gap if an existing user has a later lesson unlocked in the same course while an earlier newly-added lesson is still locked
+            if (
+                existing_prog.status == "locked"
+                and max_unlocked_order_by_course.get(course.id, 0) > lesson.order_index
+            ):
+                existing_prog.status = "unlocked"
+                existing_prog.unlocked_at = datetime.now(timezone.utc)
                 changed = True
 
     # Safety guard: if there are uncompleted lessons, guarantee at least the earliest uncompleted lesson is unlocked

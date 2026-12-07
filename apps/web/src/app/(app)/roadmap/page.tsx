@@ -144,6 +144,119 @@ const LEVEL_TO_PRACTICE: Record<string, { level: string; label: string }> = {
   "HSK3-L7-L9": { level: "HSK3-L7", label: "HSK 7–9" },
 };
 
+interface ZhStageTab {
+  id: string;
+  label: string;
+  subLabel: string;
+  levelCode: string;
+  courseOrders?: number[];
+  overrideBadge?: string;
+  overrideTitle?: string;
+  overrideSubtitle?: string;
+  practiceLevel?: string;
+  practiceLabel?: string;
+}
+
+const ZH_STAGE_TABS: ZhStageTab[] = [
+  {
+    id: "PINYIN",
+    label: "Pinyin",
+    subLabel: "Nhập môn",
+    levelCode: "PINYIN",
+    overrideBadge: "Pinyin",
+    practiceLevel: "HSK2-1",
+    practiceLabel: "HSK 1",
+  },
+  {
+    id: "HSK1",
+    label: "HSK 1",
+    subLabel: "Chặng 2–3",
+    levelCode: "HSK3-L1",
+    courseOrders: [1, 2],
+    overrideBadge: "HSK 1",
+    overrideTitle: "HSK 1 — Giao tiếp & Ngữ pháp Cốt lõi (HSK 3.0 Cấp 1 • Phần 1)",
+    overrideSubtitle: "150–300 từ vựng cơ bản • Chào hỏi, Gia đình, Số đếm, Mua sắm & Trợ từ thời thái",
+    practiceLevel: "HSK2-1",
+    practiceLabel: "HSK 1",
+  },
+  {
+    id: "HSK2",
+    label: "HSK 2",
+    subLabel: "Chặng 4",
+    levelCode: "HSK3-L1",
+    courseOrders: [3],
+    overrideBadge: "HSK 2",
+    overrideTitle: "HSK 2 — Đời sống, Du lịch & Tốt nghiệp Sơ cấp 1 (HSK 3.0 Cấp 1 • Phần 2)",
+    overrideSubtitle: "300–500 từ vựng • Cấu trúc nhấn mạnh 是…的, Khoảng cách 离, 快要…了 & Tổng ôn HSK 1–2",
+    practiceLevel: "HSK2-2",
+    practiceLabel: "HSK 2",
+  },
+  {
+    id: "HSK3",
+    label: "HSK 3",
+    subLabel: "Chặng 5–6",
+    levelCode: "HSK3-L2",
+    overrideBadge: "HSK 3",
+    overrideTitle: "HSK 3 — Ngữ pháp Xương sống & Hệ thống Bổ ngữ (Quy chiếu HSK 3.0 Cấp 2)",
+    practiceLevel: "HSK2-3",
+    practiceLabel: "HSK 3",
+  },
+  {
+    id: "HSK4",
+    label: "HSK 4",
+    subLabel: "Chặng 7–8",
+    levelCode: "HSK3-L3",
+    overrideBadge: "HSK 4",
+    overrideTitle: "HSK 4 & HSKK Sơ cấp — Liên từ Logic, Từ dễ nhầm & Dịch thuật (Quy chiếu HSK 3.0 Cấp 3)",
+    practiceLevel: "HSK2-4",
+    practiceLabel: "HSK 4",
+  },
+  {
+    id: "HSK5-6",
+    label: "HSK 5–6",
+    subLabel: "Chặng 9–10",
+    levelCode: "HSK3-L4-L6",
+    overrideBadge: "HSK 5–6",
+    overrideTitle: "HSK 5–6 & HSKK Trung cấp — Văn viết, Thành ngữ & Phá bẫy 病句 (HSK 3.0 Cấp 4–6)",
+    practiceLevel: "HSK2-5",
+    practiceLabel: "HSK 5–6",
+  },
+  {
+    id: "HSK7-9",
+    label: "HSK 7–9",
+    subLabel: "Chặng 11–12",
+    levelCode: "HSK3-L7-L9",
+    overrideBadge: "HSK 7–9",
+    overrideTitle: "HSK 7–9 Cao cấp — Học thuật, Văn ngôn hiện đại & Thương mại BCT",
+    practiceLevel: "HSK3-L7",
+    practiceLabel: "HSK 7–9",
+  },
+];
+
+const ZH_FRIENDLY_LEVEL_BADGE: Record<string, string> = {
+  PINYIN: "Pinyin",
+  "HSK3-L1": "HSK 1 & HSK 2",
+  "HSK3-L2": "HSK 3",
+  "HSK3-L3": "HSK 4",
+  "HSK3-L4-L6": "HSK 5–6",
+  "HSK3-L7-L9": "HSK 7–9",
+};
+
+const ZH_UNIT_HSK_TAG: Record<number, string> = {
+  1: "Pinyin",
+  2: "HSK 1",
+  3: "HSK 1",
+  4: "HSK 2",
+  5: "HSK 3",
+  6: "HSK 3",
+  7: "HSK 4",
+  8: "HSK 4",
+  9: "HSK 5–6",
+  10: "HSK 5–6",
+  11: "HSK 7–9",
+  12: "HSK 7–9",
+};
+
 const LESSON_TYPE_LABEL: Record<string, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
   speaking: { label: "Phát âm & Nói", icon: Mic },
   vocabulary: { label: "Từ vựng & Hội thoại", icon: Layers },
@@ -331,9 +444,25 @@ export default function LearningRoadmapPage() {
     });
   });
 
+  const activeZhTab =
+    roadmap.language_code === "zh"
+      ? ZH_STAGE_TABS.find((t) => t.id === selectedStage) || null
+      : null;
+
   const visibleLevels =
     selectedStage === "ALL"
       ? roadmap.levels
+      : activeZhTab
+      ? roadmap.levels
+          .filter((lv) => lv.code === activeZhTab.levelCode)
+          .map((lv) => ({
+            ...lv,
+            courses: activeZhTab.courseOrders
+              ? lv.courses.filter((c) =>
+                  activeZhTab.courseOrders!.includes(c.order_index)
+                )
+              : lv.courses,
+          }))
       : roadmap.levels.filter((lv) => lv.code === selectedStage);
 
   const overallPct =
@@ -509,7 +638,7 @@ export default function LearningRoadmapPage() {
             </div>
           )}
 
-          {/* Stage Filter Tabs with Live Completion % */}
+          {/* Stage Filter Tabs (Crystal-clear Pinyin, HSK 1, HSK 2, HSK 3, HSK 4, HSK 5-6, HSK 7-9!) */}
           <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-200/80 dark:border-slate-800">
             <button
               type="button"
@@ -521,35 +650,83 @@ export default function LearningRoadmapPage() {
                   : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
               )}
             >
-              Tất cả ({roadmap.levels.length} giai đoạn)
+              Tất cả ({unitCounter} Chặng)
             </button>
-            {roadmap.levels.map((lv) => (
-              <button
-                key={lv.code}
-                type="button"
-                onClick={() => setSelectedStage(lv.code)}
-                className={cn(
-                  "px-3 py-1.5 rounded-md text-xs font-semibold border transition inline-flex items-center gap-1.5",
-                  selectedStage === lv.code
-                    ? "bg-[#0F766E] text-white border-[#0F766E]"
-                    : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
-                )}
-              >
-                <span>{lv.code}</span>
-                {lv.completion_percent > 0 && (
-                  <span
+            {roadmap.language_code === "zh"
+              ? ZH_STAGE_TABS.map((tab) => {
+                  const matchedLevel = roadmap.levels.find(
+                    (lv) => lv.code === tab.levelCode
+                  );
+                  const tabCourses = matchedLevel
+                    ? tab.courseOrders
+                      ? matchedLevel.courses.filter((c) =>
+                          tab.courseOrders!.includes(c.order_index)
+                        )
+                      : matchedLevel.courses
+                    : [];
+                  const tabTotal = tabCourses.reduce((a, c) => a + c.total_lessons, 0);
+                  const tabDone = tabCourses.reduce(
+                    (a, c) => a + c.completed_lessons,
+                    0
+                  );
+                  const tabPct =
+                    tabTotal > 0 ? Math.round((tabDone / tabTotal) * 100) : 0;
+
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSelectedStage(tab.id)}
+                      className={cn(
+                        "px-3 py-1.5 rounded-md text-xs font-semibold border transition inline-flex items-center gap-1.5",
+                        selectedStage === tab.id
+                          ? "bg-[#0F766E] text-white border-[#0F766E]"
+                          : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
+                      )}
+                    >
+                      <span>{tab.label}</span>
+                      {tabPct > 0 && (
+                        <span
+                          className={cn(
+                            "text-[10px] font-bold px-1 rounded",
+                            selectedStage === tab.id
+                              ? "bg-white/20 text-white"
+                              : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
+                          )}
+                        >
+                          {tabPct}%
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              : roadmap.levels.map((lv) => (
+                  <button
+                    key={lv.code}
+                    type="button"
+                    onClick={() => setSelectedStage(lv.code)}
                     className={cn(
-                      "text-[10px] font-bold px-1 rounded",
+                      "px-3 py-1.5 rounded-md text-xs font-semibold border transition inline-flex items-center gap-1.5",
                       selectedStage === lv.code
-                        ? "bg-white/20 text-white"
-                        : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
+                        ? "bg-[#0F766E] text-white border-[#0F766E]"
+                        : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
                     )}
                   >
-                    {Math.round(lv.completion_percent)}%
-                  </span>
-                )}
-              </button>
-            ))}
+                    <span>{lv.code}</span>
+                    {lv.completion_percent > 0 && (
+                      <span
+                        className={cn(
+                          "text-[10px] font-bold px-1 rounded",
+                          selectedStage === lv.code
+                            ? "bg-white/20 text-white"
+                            : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
+                        )}
+                      >
+                        {Math.round(lv.completion_percent)}%
+                      </span>
+                    )}
+                  </button>
+                ))}
           </div>
 
           {modeToast && (
@@ -564,7 +741,40 @@ export default function LearningRoadmapPage() {
       {/* VISUAL MILESTONE ROADMAP BY STAGE & UNIT (CHẶNG) */}
       <div className="space-y-6">
         {visibleLevels.map((level) => {
-          const prac = LEVEL_TO_PRACTICE[level.code];
+          const basePrac = LEVEL_TO_PRACTICE[level.code];
+          const prac =
+            activeZhTab?.practiceLevel && activeZhTab?.practiceLabel
+              ? { level: activeZhTab.practiceLevel, label: activeZhTab.practiceLabel }
+              : basePrac;
+          const displayBadge =
+            roadmap.language_code === "zh"
+              ? activeZhTab?.overrideBadge ||
+                ZH_FRIENDLY_LEVEL_BADGE[level.code] ||
+                level.code
+              : level.code;
+          const displayTitle =
+            roadmap.language_code === "zh" && activeZhTab?.overrideTitle
+              ? activeZhTab.overrideTitle
+              : roadmap.language_code === "zh" && level.code === "HSK3-L1"
+              ? "HSK 1 & HSK 2 — Giao tiếp, Đời sống & Ngữ pháp Sơ cấp (HSK 3.0 Cấp 1)"
+              : roadmap.language_code === "zh" && level.code === "HSK3-L2"
+              ? "HSK 3 — Ngữ pháp Xương sống & Hệ thống Bổ ngữ (HSK 3.0 Cấp 2)"
+              : roadmap.language_code === "zh" && level.code === "HSK3-L3"
+              ? "HSK 4 & HSKK Sơ cấp — Liên từ Logic, Từ dễ nhầm & Dịch thuật (HSK 3.0 Cấp 3)"
+              : roadmap.language_code === "zh" && level.code === "HSK3-L4-L6"
+              ? "HSK 5–6 & HSKK Trung cấp — Văn viết, Thành ngữ & 病句 (HSK 3.0 Cấp 4–6)"
+              : roadmap.language_code === "zh" && level.code === "HSK3-L7-L9"
+              ? "HSK 7–9 Cao cấp — Học thuật, Văn ngôn & Thương mại BCT"
+              : level.title;
+          const displaySubtitle =
+            roadmap.language_code === "zh" && activeZhTab?.overrideSubtitle
+              ? activeZhTab.overrideSubtitle
+              : `${level.subtitle}${level.hsk2_equivalent ? ` • ${level.hsk2_equivalent}` : ""}`;
+          const visibleTotal = level.courses.reduce((a, c) => a + c.total_lessons, 0);
+          const visibleDone = level.courses.reduce((a, c) => a + c.completed_lessons, 0);
+          const visiblePct =
+            visibleTotal > 0 ? Math.round((visibleDone / visibleTotal) * 100) : 0;
+
           return (
             <section
               key={level.id}
@@ -574,15 +784,14 @@ export default function LearningRoadmapPage() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200/80 dark:border-slate-800 pb-4">
                 <div className="flex items-start gap-3">
                   <span className="rounded-md bg-[#0F766E] px-2.5 py-1 text-xs font-bold text-white shrink-0">
-                    {level.code}
+                    {displayBadge}
                   </span>
                   <div>
                     <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                      {level.title}
+                      {displayTitle}
                     </h2>
                     <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
-                      {level.subtitle}
-                      {level.hsk2_equivalent ? ` • ${level.hsk2_equivalent}` : ""}
+                      {displaySubtitle}
                     </p>
                   </div>
                 </div>
@@ -592,10 +801,10 @@ export default function LearningRoadmapPage() {
                     <div className="w-20 h-1.5 rounded bg-stone-200 dark:bg-slate-800 overflow-hidden">
                       <div
                         className="h-full bg-[#0F766E]"
-                        style={{ width: `${level.completion_percent}%` }}
+                        style={{ width: `${visiblePct}%` }}
                       />
                     </div>
-                    <span>{Math.round(level.completion_percent)}%</span>
+                    <span>{visiblePct}%</span>
                   </div>
 
                   {roadmap.language_code === "zh" && prac && (
@@ -670,6 +879,9 @@ export default function LearningRoadmapPage() {
                                 )}
                               >
                                 Chặng {unitNo}
+                                {roadmap.language_code === "zh" && ZH_UNIT_HSK_TAG[unitNo]
+                                  ? ` • ${ZH_UNIT_HSK_TAG[unitNo]}`
+                                  : ""}
                               </span>
                               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                                 {course.title.replace(/^Chặng\s+\d+(\s*\([^)]*\))?:\s*/i, "")}

@@ -31,6 +31,15 @@ import { apiClient } from "@/lib/api";
 import { DashboardOverview, UnitStepNode } from "@/types";
 import { cn, speakNativeAudio } from "@/lib/utils";
 
+const FRIENDLY_STAGE_LABEL: Record<string, string> = {
+  PINYIN: "Pinyin (Nhập môn)",
+  "HSK3-L1": "HSK 1 & HSK 2",
+  "HSK3-L2": "HSK 3",
+  "HSK3-L3": "HSK 4",
+  "HSK3-L4-L6": "HSK 5–6",
+  "HSK3-L7-L9": "HSK 7–9",
+};
+
 const DAILY_PACE_OPTIONS = [
   { minutes: 15, label: "15p", hint: "1 bài" },
   { minutes: 30, label: "30p", hint: "1 bài" },
@@ -212,7 +221,8 @@ export default function MainDashboardPage() {
             </span>
             {plan && (
               <span className="text-stone-500 dark:text-slate-400">
-                Chặng {plan.current_unit_number}/{plan.total_units} • {plan.current_stage_code}
+                Chặng {plan.current_unit_number}/{plan.total_units} •{" "}
+                {FRIENDLY_STAGE_LABEL[plan.current_stage_code] || plan.current_stage_code}
               </span>
             )}
           </div>
