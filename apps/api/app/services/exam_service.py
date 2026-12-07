@@ -336,6 +336,15 @@ def _convert_exam_score(exam_code: str, raw_pct: float) -> str:
         else:
             band_lbl = "CHƯA ĐẠT (< 180)"
         return f"HSK 3.0 Band 7–9 & BCT: {pts}/300 điểm ({band_lbl})"
+    if exam_code.startswith("HSK30_GRAD_BAND"):
+        band_num = exam_code.replace("HSK30_GRAD_BAND", "").split("_")[0]
+        pts = int(round((raw_pct / 100.0) * 300))
+        status_lbl = (
+            f"ĐẠT TỐT NGHIỆP HSK 3.0 CẤP {band_num}"
+            if pts >= 180
+            else "CHƯA ĐẠT (< 180 • Ôn lại phần sai)"
+        )
+        return f"HSK 3.0 Cấp {band_num}: {pts}/300 điểm ({status_lbl})"
     if "HSK30" in exam_code:
         pts = int(round((raw_pct / 100.0) * 300))
         status_lbl = "ĐẠT CHUẨN HSK 3.0" if pts >= 180 else "CHƯA ĐẠT (< 180)"

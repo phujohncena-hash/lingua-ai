@@ -34,6 +34,7 @@ from app.schemas.skills import (
 
 from app.services.zh_listening_bank import ZH_EXTRA_LISTENING_TRACKS
 from app.services.zh_listening_bank_extra import ZH_MORE_LISTENING_TRACKS
+from app.services.zh_listening_hsk30_bank import ZH_HSK30_BAND1_5_LISTENING_TRACKS
 from app.services.zh_reading_bank import ZH_EXTRA_READING_PASSAGES
 from app.services.zh_writing_hanzi_bank import (
     ZH_EXTRA_HANZI_STROKES,
@@ -352,6 +353,7 @@ LISTENING_CATALOG: list[ListeningTrackItem] = [
     ),
     *ZH_EXTRA_LISTENING_TRACKS,
     *ZH_MORE_LISTENING_TRACKS,
+    *ZH_HSK30_BAND1_5_LISTENING_TRACKS,
 ]
 
 

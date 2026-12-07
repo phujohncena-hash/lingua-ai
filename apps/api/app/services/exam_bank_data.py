@@ -10,8 +10,10 @@ Grounded in internationally recognized exam syllabi & references:
 """
 
 from app.services.zh_exam_bank_extra import ZH_EXTRA_CANONICAL_EXAMS
+from app.services.zh_exam_hsk30_band1_5 import ZH_HSK30_BAND1_5_EXAMS
 
 CANONICAL_EXAMS: list[dict] = [
+    *ZH_HSK30_BAND1_5_EXAMS,
     # ==========================================================================
     # ENGLISH EXAM 1: ETS TOEIC FULL COMPACT MOCK (PARTS 1-7)
     # ==========================================================================

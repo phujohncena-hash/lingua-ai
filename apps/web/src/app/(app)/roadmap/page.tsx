@@ -267,26 +267,69 @@ const LESSON_TYPE_LABEL: Record<string, { label: string; icon: React.ComponentTy
   unit_assessment: { label: "Kiểm tra Chặng", icon: Trophy },
 };
 
+const HSK30_BAND1_5_GRADUATION_PACKS = [
+  {
+    band: "B1",
+    label: "HSK 3.0 Cấp 1",
+    words: "500 từ • 300 chữ Hán",
+    unitsHint: "Sau Chặng 1–4",
+    examCode: "HSK30_GRAD_BAND1_2026",
+    focus: "SVO, 二/两, 正在/了/过, 是…的, 离",
+  },
+  {
+    band: "B2",
+    label: "HSK 3.0 Cấp 2",
+    words: "1.272 từ • 600 chữ Hán",
+    unitsHint: "Sau Chặng 5–6",
+    examCode: "HSK30_GRAD_BAND2_2026",
+    focus: "比/得/着/把/被, Bổ ngữ & 越来越",
+  },
+  {
+    band: "B3",
+    label: "HSK 3.0 Cấp 3",
+    words: "2.245 từ • 900 chữ Hán",
+    unitsHint: "Sau Chặng 7–8",
+    examCode: "HSK30_GRAD_BAND3_2026",
+    focus: "Liên từ logic, Bổ ngữ khả năng & ABC",
+  },
+  {
+    band: "B4",
+    label: "HSK 3.0 Cấp 4",
+    words: "3.245 từ • 1.200 chữ Hán",
+    unitsHint: "Sau Chặng 9",
+    examCode: "HSK30_GRAD_BAND4_2026",
+    focus: "Cận nghĩa, Văn viết 书面语 & Đọc suy luận",
+  },
+  {
+    band: "B5",
+    label: "HSK 3.0 Cấp 5",
+    words: "4.316 từ • 1.500 chữ Hán",
+    unitsHint: "Sau Chặng 10",
+    examCode: "HSK30_GRAD_BAND5_2026",
+    focus: "Thành ngữ 4 chữ, 病句 & Tóm tắt 缩写",
+  },
+];
+
 const GITHUB_CURRICULUM_SOURCES = [
   {
-    name: "HSK Standard Course (1–4) Syllabus",
-    repo: "joelypoley/hsk_standard_course_vocab",
-    note: "Cấu trúc chủ đề từng bài từ Chào hỏi, Gia đình, Mua sắm, Du lịch đến Công sở & Xã hội.",
+    name: "HSK 3.0 Graded Sentences & Audio Scripts",
+    repo: "no7z/hsk-sentences-audio",
+    note: "Kho câu mẫu & audio chuẩn tốc độ thường/chậm gắn nhãn đúng mã ngữ pháp HSK 3.0 (GF0025-2021) từ Cấp 1–5.",
   },
   {
-    name: "HSK 3.0 Official 9-Band & Grammar",
-    repo: "krmanik/HSK-3.0",
-    note: "Hệ thống 9 cấp HSK 3.0, danh sách điểm ngữ pháp chuẩn và yêu cầu viết chữ Hán.",
+    name: "HSK 3.0 Official 9-Band, Grammar & Syllabus",
+    repo: "krmanik/HSK-3.0 & moss-archive/HSK-3.0-explorer",
+    note: "Hệ thống HSK 3.0 chuẩn chính thức: bảng từ vựng, chữ Hán, danh mục điểm ngữ pháp và chủ đề từng cấp.",
   },
   {
-    name: "Complete HSK 2.0 & 3.0 Vocabulary",
-    repo: "drkameleon/complete-hsk-vocabulary",
-    note: "Kho 12.200+ từ vựng đối chiếu HSK 2.0 & 3.0 kèm Pinyin, từ loại và nghĩa chuẩn.",
+    name: "HSK 3.0 Corpus & Difficulty Parser",
+    repo: "harukicoder/hsk30 & hhhpraise/hsk-quiz",
+    note: "Ngữ liệu phân cấp theo chuẩn HSK 3.0 (GF0025-2021) và bộ câu hỏi luyện trắc nghiệm theo cấp độ.",
   },
   {
-    name: "MakeMeAHanzi & Chinese Grammar Wiki",
-    repo: "skishore/makemeahanzi",
-    note: "Dữ liệu số nét, bộ thủ, mẹo nhớ chữ Hán và quy tắc cấu trúc ngữ pháp cốt lõi.",
+    name: "Complete HSK Vocabulary & MakeMeAHanzi",
+    repo: "drkameleon/complete-hsk-vocabulary & skishore/makemeahanzi",
+    note: "Kho 12.200+ từ đối chiếu HSK 2.0/3.0 cùng dữ liệu bộ thủ và thứ tự nét chữ Hán.",
   },
 ];
 
@@ -740,6 +783,76 @@ export default function LearningRoadmapPage() {
           )}
         </div>
       </section>
+
+      {/* HSK 3.0 BAND 1 -> BAND 5 END-OF-LEVEL PRACTICE & SCRIPTED LISTENING HUB */}
+      {roadmap.language_code === "zh" && (
+        <section className="rounded-xl border border-teal-600/25 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-none">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-slate-800 pb-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded bg-teal-50 dark:bg-teal-950/50 border border-teal-600/25 px-2 py-0.5 text-[11px] font-bold text-[#0F766E] dark:text-teal-300">
+                <Trophy className="h-3.5 w-3.5" />
+                LUYỆN TẬP KẾT THÚC TỪNG CẤP HSK 3.0 (CẤP 1 → CẤP 5)
+              </div>
+              <h2 className="mt-1 text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                Kho Đề Tổng kết & Kho Nghe có Script chuẩn HSK 3.0 (Cấp 1 đến Cấp 5)
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-slate-400">
+                Mỗi khi học xong một cấp HSK 3.0, làm ngay Đề Tổng kết 14 câu (có Nghe ẩn/hiện Script & chữa chi tiết 4 lớp) và luyện thêm trong Kho 35 bài Nghe có Script.
+              </p>
+            </div>
+            <Link
+              href="/exams"
+              className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition shrink-0"
+            >
+              <GraduationCap className="h-3.5 w-3.5 text-[#0F766E]" />
+              <span>Xem tất cả phòng thi</span>
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {HSK30_BAND1_5_GRADUATION_PACKS.map((pack) => (
+              <div
+                key={pack.band}
+                className="rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/80 dark:bg-slate-950/70 p-3.5 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="rounded bg-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-white">
+                      {pack.label}
+                    </span>
+                    <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                      {pack.unitsHint}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                    {pack.words}
+                  </div>
+                  <p className="text-[11px] text-stone-600 dark:text-slate-400 leading-snug font-hanzi">
+                    {pack.focus}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-stone-200/80 dark:border-slate-800">
+                  <Link
+                    href={`/exams?code=${pack.examCode}`}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-2.5 py-1.5 text-[11px] font-bold text-white transition"
+                  >
+                    <ClipboardCheck className="h-3.5 w-3.5" />
+                    <span>Đề Tổng kết (14 câu)</span>
+                  </Link>
+                  <Link
+                    href={`/listening?band=${pack.band}`}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-md border border-teal-600/35 bg-white dark:bg-slate-900 hover:bg-teal-50 dark:hover:bg-teal-950/40 px-2.5 py-1.5 text-[11px] font-bold text-[#0F766E] dark:text-teal-300 transition"
+                  >
+                    <Headphones className="h-3.5 w-3.5" />
+                    <span>Nghe có Script</span>
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* VISUAL MILESTONE ROADMAP BY STAGE & UNIT (CHẶNG) */}
       <div className="space-y-6">

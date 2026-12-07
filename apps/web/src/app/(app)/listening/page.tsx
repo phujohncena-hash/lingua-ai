@@ -10,6 +10,9 @@ import {
   Eye,
   EyeOff,
   BookOpen,
+  FileText,
+  Copy,
+  Check,
   Volume2,
   CheckCircle2,
   AlertTriangle,
@@ -45,6 +48,8 @@ export default function SmartListeningLabPage() {
   const [showPhonetic, setShowPhonetic] = useState<boolean>(true);
   const [showSinoVi, setShowSinoVi] = useState<boolean>(true);
   const [showViTranslation, setShowViTranslation] = useState<boolean>(true);
+  const [showFullScript, setShowFullScript] = useState<boolean>(false);
+  const [copiedScript, setCopiedScript] = useState<boolean>(false);
 
   // Interactive Exercises State
   const [dictationAnswers, setDictationAnswers] = useState<
@@ -55,18 +60,44 @@ export default function SmartListeningLabPage() {
   const [diagnosticResult, setDiagnosticResult] =
     useState<SubmitListeningExerciseResponse | null>(null);
 
+  const getListeningBucket = (t: ListeningTrackItem): string => {
+    const lvl = (t.level_code || "").toUpperCase();
+    const cat = (t.category || "").toUpperCase();
+    if (/BAND 1\b|BAND 1–/.test(lvl) || /^HSK 3\.0 CẤP 1/.test(cat)) return "B1";
+    if (/BAND 2\b|BAND 2–/.test(lvl) || /^HSK 3\.0 CẤP 2/.test(cat)) return "B2";
+    if (/BAND 3\b|BAND 3–/.test(lvl) || /^HSK 3\.0 CẤP 3/.test(cat)) return "B3";
+    if (/BAND 4\b|BAND 4–/.test(lvl) || /^HSK 3\.0 CẤP 4/.test(cat)) return "B4";
+    return "B5";
+  };
+
   useEffect(() => {
     let mounted = true;
     setLoading(true);
-    setTrackLevelFilter("ALL");
     setDiagnosticResult(null);
+    setShowFullScript(false);
+    const params =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const requestedBand = (params?.get("band") || "").toUpperCase();
+    const validBand = ["B1", "B2", "B3", "B4", "B5"].includes(requestedBand)
+      ? requestedBand
+      : "ALL";
+    setTrackLevelFilter(activeLanguage === "zh" ? validBand : "ALL");
+
     apiClient
       .getListeningTracks(activeLanguage)
       .then((res) => {
         if (!mounted) return;
         setTracks(res);
         if (res.length > 0) {
-          setSelectedTrack(res[0]);
+          if (activeLanguage === "zh" && validBand !== "ALL") {
+            const matching = res.filter((t) => getListeningBucket(t) === validBand);
+            const hsk30First = matching.find((t) => t.track_id.startsWith("zh_hsk30_"));
+            setSelectedTrack(hsk30First || matching[0] || res[0]);
+          } else {
+            setSelectedTrack(res[0]);
+          }
         }
       })
       .finally(() => {
@@ -146,24 +177,12 @@ export default function SmartListeningLabPage() {
     setQuizAnswers(sampleQuiz);
   };
 
-  const getListeningBucket = (t: ListeningTrackItem): string => {
-    const hsk2 = (t.hsk2_equivalent || "").toUpperCase();
-    const cat = (t.category || "").toUpperCase();
-    const combined = `${hsk2} ${cat} ${(t.level_code || "").toUpperCase()}`;
-    if (/LEVEL 1\b|LEVEL 1–|HSK 1\b/.test(hsk2) || /^HSK 1\b/.test(cat)) return "HSK1";
-    if (/LEVEL 2\b|LEVEL 2–/.test(hsk2) || /^HSK 2\b/.test(cat)) return "HSK2";
-    if (/LEVEL 3\b|LEVEL 3–/.test(hsk2) || /^HSK 3\b/.test(cat)) return "HSK3";
-    if (/LEVEL 4\b|LEVEL 4–/.test(hsk2) || /^HSK 4\b/.test(cat)) return "HSK4";
-    if (/LEVEL 5|LEVEL 6|HSK 5|HSK 6|BCT|BAND 5|BAND 6|BAND 7/.test(combined)) return "HSK5-6";
-    return "HSK1";
-  };
-
   const levelCounts = {
-    HSK1: tracks.filter((t) => getListeningBucket(t) === "HSK1").length,
-    HSK2: tracks.filter((t) => getListeningBucket(t) === "HSK2").length,
-    HSK3: tracks.filter((t) => getListeningBucket(t) === "HSK3").length,
-    HSK4: tracks.filter((t) => getListeningBucket(t) === "HSK4").length,
-    "HSK5-6": tracks.filter((t) => getListeningBucket(t) === "HSK5-6").length,
+    B1: tracks.filter((t) => getListeningBucket(t) === "B1").length,
+    B2: tracks.filter((t) => getListeningBucket(t) === "B2").length,
+    B3: tracks.filter((t) => getListeningBucket(t) === "B3").length,
+    B4: tracks.filter((t) => getListeningBucket(t) === "B4").length,
+    B5: tracks.filter((t) => getListeningBucket(t) === "B5").length,
   };
 
   const filteredTracks = tracks.filter((t) => {
@@ -182,10 +201,29 @@ export default function SmartListeningLabPage() {
       (!selectedTrack || !nextList.some((t) => t.track_id === selectedTrack.track_id))
     ) {
       stopAudio();
-      setSelectedTrack(nextList[0]);
+      const preferred = nextList.find((t) => t.track_id.startsWith("zh_hsk30_"));
+      setSelectedTrack(preferred || nextList[0]);
       setDictationAnswers({});
       setQuizAnswers({});
       setDiagnosticResult(null);
+      setShowFullScript(false);
+    }
+  };
+
+  const handleCopyFullScript = async () => {
+    if (!selectedTrack) return;
+    const text = selectedTrack.sentences
+      .map(
+        (s) =>
+          `${s.speaker}: ${s.text_target}\n${s.phonetic}\n→ ${s.translation_vi}`
+      )
+      .join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedScript(true);
+      setTimeout(() => setCopiedScript(false), 2000);
+    } catch {
+      // ignore clipboard restrictions
     }
   };
 
@@ -224,11 +262,11 @@ export default function SmartListeningLabPage() {
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {[
                 { id: "ALL", label: `Tất cả (${tracks.length})` },
-                { id: "HSK1", label: `HSK 1 (${levelCounts.HSK1})` },
-                { id: "HSK2", label: `HSK 2 (${levelCounts.HSK2})` },
-                { id: "HSK3", label: `HSK 3 (${levelCounts.HSK3})` },
-                { id: "HSK4", label: `HSK 4 (${levelCounts.HSK4})` },
-                { id: "HSK5-6", label: `HSK 5–6 (${levelCounts["HSK5-6"]})` },
+                { id: "B1", label: `HSK 3.0 Cấp 1 (${levelCounts.B1})` },
+                { id: "B2", label: `HSK 3.0 Cấp 2 (${levelCounts.B2})` },
+                { id: "B3", label: `HSK 3.0 Cấp 3 (${levelCounts.B3})` },
+                { id: "B4", label: `HSK 3.0 Cấp 4 (${levelCounts.B4})` },
+                { id: "B5", label: `HSK 3.0 Cấp 5 (${levelCounts.B5})` },
               ].map((flt) => (
                 <button
                   key={flt.id}
@@ -324,6 +362,53 @@ export default function SmartListeningLabPage() {
                 {selectedTrack.summary_vi}
               </p>
 
+              {/* Full Printable / Copyable Dialogue Script Drawer */}
+              {showFullScript && (
+                <div className="rounded-xl border border-teal-600/25 bg-[#FAF9F5] dark:bg-slate-950/80 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-slate-800 pb-2">
+                    <span className="text-xs font-bold text-[#0F766E] dark:text-teal-300 flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5" />
+                      Toàn văn Script bài nghe ({selectedTrack.sentences.length} câu)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyFullScript()}
+                      className="inline-flex items-center gap-1 rounded-md border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
+                    >
+                      {copiedScript ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Đã chép Script!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Chép Script</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                    {selectedTrack.sentences.map((s) => (
+                      <div key={s.index} className="text-xs space-y-0.5">
+                        <div className="font-bold text-slate-900 dark:text-white font-hanzi text-sm">
+                          <span className="text-[#0F766E] dark:text-teal-400 font-sans text-xs mr-1.5">
+                            {s.speaker}:
+                          </span>
+                          {s.text_target}
+                        </div>
+                        <div className="font-mono text-[11px] text-stone-500 dark:text-slate-400">
+                          {s.phonetic}
+                        </div>
+                        <div className="text-stone-600 dark:text-slate-300">
+                          → {s.translation_vi}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Master Play / Stop & 4 Layer Toggles */}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-stone-200/90 dark:border-slate-800">
                 <div className="flex items-center gap-2">
@@ -346,6 +431,18 @@ export default function SmartListeningLabPage() {
                       <span>Dừng phát</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setShowFullScript((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition shadow-none ${
+                      showFullScript
+                        ? "bg-teal-50 dark:bg-teal-950/50 border-[#0F766E] text-[#0F766E] dark:text-teal-300"
+                        : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]"
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>{showFullScript ? "Ẩn bản Script liền" : "Xem Script đầy đủ"}</span>
+                  </button>
                 </div>
 
                 {/* 1. Bộ 4 nút bật/tắt: Chuẩn hóa về 1 tông màu Teal (Active: #F0FDF4 / viền #0F766E; Inactive: #F8FAFC / #E2E8F0 / #475569) */}

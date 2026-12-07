@@ -10,15 +10,16 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  EyeOff,
   FileCheck,
   Filter,
   GraduationCap,
+  Headphones,
   History,
   Lightbulb,
   Mic,
   Play,
   RotateCcw,
-  Sparkles,
   Table,
   Volume2,
   XCircle,
@@ -50,6 +51,7 @@ export default function ExamPreparationCenterPage() {
   const [revealedQuestions, setRevealedQuestions] = useState<
     Record<string, boolean>
   >({});
+  const [shownScripts, setShownScripts] = useState<Record<string, boolean>>({});
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
 
   // Timed Mock Test Simulator State
@@ -68,10 +70,23 @@ export default function ExamPreparationCenterPage() {
       const res = await apiClient.getExamCenterOverview(activeLanguage);
       setOverview(res);
       if (res.mock_tests.length > 0) {
-        const preserved = keepSelectedCode
-          ? res.mock_tests.find((t) => t.exam_code === keepSelectedCode)
+        const params =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search)
+            : null;
+        const urlCode = params?.get("code") || "";
+        const targetCode = keepSelectedCode || urlCode;
+        const matched = targetCode
+          ? res.mock_tests.find((t) => t.exam_code === targetCode)
           : null;
-        setSelectedTest(preserved || res.mock_tests[0]);
+        if (matched) {
+          setSelectedTest(matched);
+          if (matched.exam_category) {
+            setSelectedCategory(matched.exam_category);
+          }
+        } else {
+          setSelectedTest(res.mock_tests[0]);
+        }
       } else {
         setSelectedTest(null);
       }
@@ -127,8 +142,8 @@ export default function ExamPreparationCenterPage() {
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
-  const speakTranscript = (text: string) => {
-    speakNativeAudio(text, activeLanguage);
+  const speakTranscript = (text: string, rate = 1.0) => {
+    speakNativeAudio(text, activeLanguage, { rate });
   };
 
   const resetCurrentTestState = (nextTest: MockTestSpec) => {
@@ -136,6 +151,7 @@ export default function ExamPreparationCenterPage() {
     setAnswers({});
     setExamResult(null);
     setRevealedQuestions({});
+    setShownScripts({});
     setReviewFilter("all");
     setElapsedSeconds(0);
     setTimerRunning(false);
@@ -410,7 +426,7 @@ export default function ExamPreparationCenterPage() {
                 : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <BookOpen className="w-3.5 h-3.5" />
             Luyện & Chữa từng câu
           </button>
           <button
@@ -659,23 +675,67 @@ export default function ExamPreparationCenterPage() {
                           </div>
 
                           {q.audio_transcript && (
-                            <div className="p-3 rounded-lg bg-stone-100 dark:bg-slate-900 border border-stone-200 dark:border-slate-800 flex items-start justify-between gap-3">
-                              <div className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-line leading-relaxed">
-                                <strong className="text-[#0F766E] dark:text-teal-400 block mb-0.5">
-                                  🎧 Audio Script / Hội thoại:
-                                </strong>
-                                {q.audio_transcript}
+                            <div className="p-3 rounded-lg bg-teal-50/60 dark:bg-slate-900 border border-teal-600/25 dark:border-slate-800 space-y-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      speakTranscript(q.audio_transcript || "", 1.0)
+                                    }
+                                    className="px-3 py-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                                  >
+                                    <Volume2 className="w-3.5 h-3.5" />
+                                    Nghe chuẩn (1.0x)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      speakTranscript(q.audio_transcript || "", 0.75)
+                                    }
+                                    className="px-2.5 py-1.5 rounded-md border border-teal-600/35 bg-white hover:bg-teal-50 dark:bg-slate-800 text-[#0F766E] dark:text-teal-300 text-xs font-bold flex items-center gap-1 transition"
+                                  >
+                                    <Headphones className="w-3.5 h-3.5" />
+                                    Nghe chậm (0.75x)
+                                  </button>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setShownScripts((prev) => ({
+                                      ...prev,
+                                      [q.question_id]: !prev[q.question_id],
+                                    }))
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-md border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
+                                >
+                                  {shownScripts[q.question_id] || revealed ? (
+                                    <>
+                                      <EyeOff className="w-3.5 h-3.5" />
+                                      <span>Ẩn Script</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Eye className="w-3.5 h-3.5" />
+                                      <span>Hiện Script hội thoại</span>
+                                    </>
+                                  )}
+                                </button>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  speakTranscript(q.audio_transcript || "")
-                                }
-                                className="px-2.5 py-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-white hover:bg-stone-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1 shrink-0 transition"
-                              >
-                                <Volume2 className="w-3.5 h-3.5 text-[#0F766E] dark:text-teal-400" />
-                                Nghe
-                              </button>
+
+                              {shownScripts[q.question_id] || revealed ? (
+                                <div className="rounded-md bg-white dark:bg-slate-950 border border-stone-200 dark:border-slate-800 p-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 whitespace-pre-line leading-relaxed font-hanzi">
+                                  <strong className="text-[#0F766E] dark:text-teal-400 font-sans text-[11px] block mb-1">
+                                    Audio Script / Hội thoại đối chiếu:
+                                  </strong>
+                                  {q.audio_transcript}
+                                </div>
+                              ) : (
+                                <div className="text-[11px] text-stone-600 dark:text-slate-400 italic">
+                                  Đang ẩn Script để luyện nghe phản xạ — bấm &ldquo;Hiện Script hội thoại&rdquo; bất cứ lúc nào để đối chiếu chữ Hán.
+                                </div>
+                              )}
                             </div>
                           )}
 
