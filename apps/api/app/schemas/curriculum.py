@@ -110,6 +110,76 @@ class RoadmapLevelNode(BaseModel):
     courses: list[RoadmapCourseNode]
 
 
+class UnitStepNode(BaseModel):
+    lesson_id: uuid.UUID
+    slug: str
+    title: str
+    short_label: str
+    lesson_type: str
+    is_gatekeeper: bool
+    order_index: int
+    estimated_minutes: int
+    xp_reward: int
+    status: Literal["locked", "unlocked", "in_progress", "completed", "needs_remediation"] = "locked"
+    best_score: float = 0.0
+    is_today_target: bool = False
+
+
+class NextCheckpointInfo(BaseModel):
+    lesson_id: uuid.UUID
+    title: str
+    unit_title: str
+    checkpoint_number: int
+    lessons_remaining: int
+    is_ready: bool
+    passing_threshold: int
+    xp_reward: int
+    estimated_minutes: int
+
+
+class TodayMissionItem(BaseModel):
+    mission_id: str
+    title_vi: str
+    subtitle_vi: str
+    completed: bool
+    xp_reward: int
+    action_href: str
+    action_label_vi: str
+    category: Literal["lesson", "checkpoint", "vocab", "skill"] = "lesson"
+
+
+class TodayStudyPlanSchema(BaseModel):
+    language_code: str
+    day_number: int
+    daily_lesson_target: int
+    completed_today_count: int
+    daily_goal_minutes: int
+    today_studied_minutes: int
+    current_streak_days: int
+    total_xp: int
+    completed_lessons_count: int
+    total_lessons_count: int
+    roadmap_completion_percent: float
+    checkpoints_passed: int
+    total_checkpoints: int
+    current_stage_code: str
+    current_stage_title: str
+    current_unit_number: int
+    total_units: int
+    current_unit_title: str
+    current_unit_completed: int
+    current_unit_total: int
+    current_unit_steps: list[UnitStepNode] = Field(default_factory=list)
+    primary_lesson: UnitStepNode | None = None
+    today_queue: list[UnitStepNode] = Field(default_factory=list)
+    upcoming_nodes: list[UnitStepNode] = Field(default_factory=list)
+    next_checkpoint: NextCheckpointInfo | None = None
+    daily_missions: list[TodayMissionItem] = Field(default_factory=list)
+    completed_missions_count: int = 0
+    motivation_message_vi: str = ""
+    practice_level_code: str = "HSK2-1"
+
+
 class RoadmapResponse(BaseModel):
     language_code: str
     language_name: str
@@ -120,6 +190,7 @@ class RoadmapResponse(BaseModel):
     path_type: str
     metadata_json: dict[str, Any]
     levels: list[RoadmapLevelNode]
+    today_plan: TodayStudyPlanSchema | None = None
 
 
 class LessonDetailResponse(BaseModel):
@@ -141,6 +212,16 @@ class LessonDetailResponse(BaseModel):
     course_title: str
     status: str
     best_score: float
+    unit_number: int = 1
+    total_units: int = 1
+    position_in_unit: int = 1
+    unit_total_lessons: int = 1
+    global_lesson_number: int = 1
+    total_roadmap_lessons: int = 1
+    lessons_until_checkpoint: int | None = None
+    checkpoint_title: str | None = None
+    unit_steps: list[UnitStepNode] = Field(default_factory=list)
+    practice_level_code: str = "HSK2-1"
     contents: list[LessonContentResponse]
     exercises: list[ExercisePublicSchema]
     vocabulary_items: list[dict[str, Any]]

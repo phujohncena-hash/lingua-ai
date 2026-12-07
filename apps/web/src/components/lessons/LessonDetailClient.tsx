@@ -7,10 +7,15 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
-  Eye,
-  ShieldCheck,
   BookOpen,
+  CheckCircle2,
+  ClipboardCheck,
+  Eye,
+  Lock,
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  Trophy,
   Volume2,
   XCircle,
 } from "lucide-react";
@@ -67,6 +72,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
     setError(null);
     setGradingResult(null);
     setSelectedAnswers({});
+    setRemedialAnswers({});
 
     apiClient
       .getLessonDetail(lessonId)
@@ -87,21 +93,21 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
 
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="h-28 rounded-2xl bg-slate-900/80 border border-slate-800" />
-        <div className="h-96 rounded-2xl bg-slate-900/80 border border-slate-800" />
+      <div className="space-y-5 animate-pulse">
+        <div className="h-32 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800" />
+        <div className="h-80 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800" />
       </div>
     );
   }
 
   if (error || !lesson) {
     return (
-      <div className="space-y-4 rounded-2xl border border-rose-500/30 bg-rose-950/40 p-6 text-rose-200">
+      <div className="space-y-4 rounded-xl border border-rose-300 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/40 p-6 text-rose-900 dark:text-rose-200">
         <h2 className="text-lg font-bold">Không thể mở bài học</h2>
-        <p className="text-sm text-rose-300/80">{error}</p>
+        <p className="text-sm text-rose-700 dark:text-rose-300/90">{error}</p>
         <Link
           href="/roadmap"
-          className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 transition"
+          className="inline-flex items-center gap-2 rounded-md bg-[#0F766E] px-4 py-2 text-xs font-bold text-white hover:bg-teal-800 transition"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Quay lại Lộ trình</span>
@@ -111,15 +117,18 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
   }
 
   const activeExercise = lesson.exercises[0];
+  const answeredCount = activeExercise
+    ? activeExercise.questions.filter((q) => Boolean(selectedAnswers[q.id])).length
+    : 0;
+  const totalQuestions = activeExercise?.questions.length ?? 0;
 
-  const handleSubmitQuiz = async (overrideAnswers?: Record<string, string>) => {
+  const handleSubmitQuiz = async () => {
     if (!activeExercise) return;
-    const answersMap = overrideAnswers || selectedAnswers;
     setSubmitting(true);
     try {
       const formatted = activeExercise.questions.map((q) => ({
         question_id: q.id,
-        user_answer: answersMap[q.id] || "",
+        user_answer: selectedAnswers[q.id] || "",
       }));
       const res = await apiClient.submitLessonExercise(
         lesson.id,
@@ -128,6 +137,9 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
       );
       setGradingResult(res);
       await refreshUser();
+      // Refresh lesson detail to reflect updated unit_steps & best_score
+      const updated = await apiClient.getLessonDetail(lesson.id);
+      setLesson(updated);
     } catch (err) {
       alert((err as Error).message);
     } finally {
@@ -135,120 +147,222 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
     }
   };
 
+  const handleRetryQuiz = () => {
+    setGradingResult(null);
+    setSelectedAnswers({});
+    setRemedialAnswers({});
+  };
+
+  const practiceLevel = lesson.practice_level_code || "HSK2-1";
+
   return (
-    <div className="space-y-8 pb-16">
-      {/* Top Header Card */}
-      <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-none">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Link
-            href="/roadmap"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] dark:text-teal-400 hover:underline transition"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>Lộ trình ({lesson.level_code})</span>
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {lesson.is_gatekeeper && (
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-xs font-bold text-amber-700 dark:text-amber-300">
-                <ShieldCheck className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                Gatekeeper &ge; {lesson.passing_threshold}%
-              </span>
-            )}
-            <span className="rounded-md border border-teal-600/25 bg-teal-50 dark:bg-teal-950/40 px-2.5 py-1 text-xs font-bold text-[#0F766E] dark:text-teal-300">
-              +{lesson.xp_reward} XP
-            </span>
-          </div>
-        </div>
-
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-          {lesson.title}
-        </h1>
-        <p className="mt-1 text-sm text-stone-600 dark:text-slate-400 max-w-3xl">{lesson.summary}</p>
-
-        {lesson.hsk2_equivalent && (
-          <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-stone-200 dark:border-slate-800 bg-stone-50 dark:bg-slate-950/60 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-            <span className="text-[#0F766E] dark:text-teal-400 font-semibold">Đối chiếu chuẩn:</span>
-            <span>{lesson.level_title} ↔ {lesson.hsk2_equivalent}</span>
-          </div>
-        )}
-
-        {/* Interactive Layer Toggles */}
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-stone-200 dark:border-slate-800/80 pt-4">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-stone-600 dark:text-slate-400">
-            <Eye className="h-3.5 w-3.5 text-[#0F766E] dark:text-teal-400" />
-            Lớp tương tác:
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowPhonetic((v) => !v)}
-            className={cn(
-              "rounded-md px-2.5 py-1 text-xs font-semibold transition border",
-              showPhonetic
-                ? "bg-[#0F766E] text-white border-[#0F766E] shadow-none"
-                : "bg-stone-50 dark:bg-slate-800/80 text-stone-600 dark:text-slate-400 border-stone-200 dark:border-slate-700/80 hover:text-slate-900 dark:hover:text-slate-200"
-            )}
-          >
-            {lesson.language_code === "zh" ? "Pinyin" : "Phiên âm IPA"}
-          </button>
-          {lesson.language_code === "zh" && (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowSinoViet((v) => !v)}
-                className={cn(
-                  "rounded-lg px-2.5 py-1 text-xs font-semibold transition border",
-                  showSinoViet
-                    ? "bg-amber-600 text-white border-amber-500 shadow-sm shadow-amber-600/30"
-                    : "bg-slate-800/80 text-slate-400 border-slate-700/80 hover:text-slate-200"
-                )}
-              >
-                Hán-Việt
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowStrokeOrder((v) => !v)}
-                className={cn(
-                  "rounded-lg px-2.5 py-1 text-xs font-semibold transition border",
-                  showStrokeOrder
-                    ? "bg-emerald-600 text-white border-emerald-500 shadow-sm shadow-emerald-600/30"
-                    : "bg-slate-800/80 text-slate-400 border-slate-700/80 hover:text-slate-200"
-                )}
-              >
-                Thứ tự nét
-              </button>
-            </>
+    <div className="space-y-6 pb-16">
+      {/* Top Header + Roadmap Momentum Strip */}
+      <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-none">
+        <div
+          className={cn(
+            "h-1.5 w-full",
+            lesson.is_gatekeeper ? "bg-amber-500" : "bg-[#0F766E]"
           )}
-          <button
-            type="button"
-            onClick={() => setShowMeaningVi((v) => !v)}
-            className={cn(
-              "rounded-lg px-2.5 py-1 text-xs font-semibold transition border",
-              showMeaningVi
-                ? "bg-slate-700 text-white border-slate-600"
-                : "bg-slate-800/80 text-slate-400 border-slate-700/80 hover:text-slate-200"
+        />
+        <div className="p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Link
+                href="/roadmap"
+                className="inline-flex items-center gap-1.5 font-semibold text-[#0F766E] dark:text-teal-400 hover:underline transition"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>Lộ trình ({lesson.level_code})</span>
+              </Link>
+              <span className="text-stone-300 dark:text-slate-700">•</span>
+              <span className="font-semibold text-stone-600 dark:text-slate-400">
+                Chặng {lesson.unit_number ?? 1}/{lesson.total_units ?? 1} • Bước{" "}
+                {lesson.position_in_unit ?? 1}/{lesson.unit_total_lessons ?? 1}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {lesson.is_gatekeeper ? (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/50 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+                  <Trophy className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  Bài Kiểm Tra Chặng • Đạt &ge; {lesson.passing_threshold}%
+                </span>
+              ) : (
+                lesson.lessons_until_checkpoint !== null &&
+                lesson.lessons_until_checkpoint !== undefined && (
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-teal-600/25 bg-teal-50 dark:bg-teal-950/40 px-2.5 py-1 text-xs font-bold text-[#0F766E] dark:text-teal-300">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    {lesson.lessons_until_checkpoint === 0
+                      ? "Xong bài này → Mở Kiểm tra Chặng!"
+                      : `Còn ${lesson.lessons_until_checkpoint} bài nữa → Kiểm tra Chặng`}
+                  </span>
+                )
+              )}
+              <span className="rounded-md border border-amber-300/70 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-950/30 px-2.5 py-1 text-xs font-bold text-amber-800 dark:text-amber-300">
+                +{lesson.xp_reward} XP
+              </span>
+            </div>
+          </div>
+
+          {/* Unit Mini-Stepper */}
+          {lesson.unit_steps && lesson.unit_steps.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              {lesson.unit_steps.map((step) => {
+                const isCurrent = step.lesson_id === lesson.id;
+                const isLocked = step.status === "locked";
+                const stepPill = (
+                  <div
+                    className={cn(
+                      "rounded-lg border px-3 py-2 flex items-center justify-between gap-2 text-xs transition",
+                      isCurrent
+                        ? step.is_gatekeeper
+                          ? "border-amber-500 bg-amber-50 dark:bg-amber-950/40 font-bold text-amber-900 dark:text-amber-200"
+                          : "border-[#0F766E] bg-teal-50 dark:bg-teal-950/40 font-bold text-[#0F766E] dark:text-teal-200"
+                        : step.status === "completed"
+                        ? "border-emerald-500/35 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300 font-semibold"
+                        : isLocked
+                        ? "border-stone-200 dark:border-slate-800 bg-stone-50 dark:bg-slate-950/50 text-stone-400 dark:text-slate-500"
+                        : "border-stone-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]"
+                    )}
+                  >
+                    <span className="truncate">{step.short_label}</span>
+                    {step.status === "completed" ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                    ) : step.is_gatekeeper ? (
+                      <Trophy className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                    ) : isLocked ? (
+                      <Lock className="h-3 w-3 shrink-0" />
+                    ) : (
+                      <Play className="h-3 w-3 shrink-0 fill-current" />
+                    )}
+                  </div>
+                );
+
+                return !isLocked && !isCurrent ? (
+                  <Link key={step.lesson_id} href={`/lesson?id=${step.lesson_id}`}>
+                    {stepPill}
+                  </Link>
+                ) : (
+                  <div key={step.lesson_id}>{stepPill}</div>
+                );
+              })}
+            </div>
+          )}
+
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white leading-snug">
+              {lesson.title}
+            </h1>
+            <p className="mt-1 text-xs sm:text-sm text-stone-600 dark:text-slate-400 max-w-3xl leading-relaxed">
+              {lesson.summary}
+            </p>
+          </div>
+
+          {lesson.hsk2_equivalent && (
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-slate-950/60 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span className="text-[#0F766E] dark:text-teal-400 font-bold">
+                Đối chiếu chuẩn:
+              </span>
+              <span>
+                {lesson.level_title} ↔ {lesson.hsk2_equivalent}
+              </span>
+            </div>
+          )}
+
+          {/* Interactive Layer Toggles & Quick Section Jump */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 dark:border-slate-800 pt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-stone-600 dark:text-slate-400">
+                <Eye className="h-3.5 w-3.5 text-[#0F766E] dark:text-teal-400" />
+                Hiển thị:
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowPhonetic((v) => !v)}
+                className={cn(
+                  "rounded-md px-2.5 py-1 text-xs font-semibold transition border",
+                  showPhonetic
+                    ? "bg-[#0F766E] text-white border-[#0F766E]"
+                    : "bg-stone-50 dark:bg-slate-800 text-stone-600 dark:text-slate-300 border-stone-200 dark:border-slate-700 hover:border-[#0F766E]"
+                )}
+              >
+                {lesson.language_code === "zh" ? "Pinyin" : "Phiên âm IPA"}
+              </button>
+              {lesson.language_code === "zh" && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowSinoViet((v) => !v)}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-xs font-semibold transition border",
+                      showSinoViet
+                        ? "bg-amber-600 text-white border-amber-600"
+                        : "bg-stone-50 dark:bg-slate-800 text-stone-600 dark:text-slate-300 border-stone-200 dark:border-slate-700 hover:border-amber-500"
+                    )}
+                  >
+                    Hán-Việt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowStrokeOrder((v) => !v)}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-xs font-semibold transition border",
+                      showStrokeOrder
+                        ? "bg-emerald-600 text-white border-emerald-600"
+                        : "bg-stone-50 dark:bg-slate-800 text-stone-600 dark:text-slate-300 border-stone-200 dark:border-slate-700 hover:border-emerald-500"
+                    )}
+                  >
+                    Thứ tự nét
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowMeaningVi((v) => !v)}
+                className={cn(
+                  "rounded-md px-2.5 py-1 text-xs font-semibold transition border",
+                  showMeaningVi
+                    ? "bg-slate-800 dark:bg-slate-700 text-white border-slate-800 dark:border-slate-600"
+                    : "bg-stone-50 dark:bg-slate-800 text-stone-600 dark:text-slate-300 border-stone-200 dark:border-slate-700"
+                )}
+              >
+                Nghĩa Việt
+              </button>
+            </div>
+
+            {activeExercise && (
+              <a
+                href="#lesson-quiz-section"
+                className="inline-flex items-center gap-1.5 rounded-md border border-teal-600/30 bg-teal-50 dark:bg-teal-950/40 px-3 py-1 text-xs font-bold text-[#0F766E] dark:text-teal-300 hover:bg-teal-100 transition"
+              >
+                <ClipboardCheck className="h-3.5 w-3.5" />
+                <span>
+                  {lesson.is_gatekeeper
+                    ? `Vào làm Bài Kiểm Tra (${totalQuestions} câu)`
+                    : `Xuống phần Bài tập (${totalQuestions} câu)`}
+                </span>
+              </a>
             )}
-          >
-            Nghĩa Việt
-          </button>
+          </div>
         </div>
       </div>
 
-      {/* Lesson Content Blocks */}
-      <div className="space-y-6">
-        {lesson.contents.map((block) => {
+      {/* Lesson Content Blocks — Fixed Crisp Light & Dark Contrast */}
+      <div className="space-y-5">
+        {lesson.contents.map((block, blockIdx) => {
           const body = block.body_json as Record<string, unknown>;
           return (
             <section
               key={block.id}
-              className="rounded-3xl border border-slate-800 bg-slate-900/80 p-6 shadow-xl backdrop-blur-md"
+              className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-none"
             >
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h2 className="text-lg font-bold text-white">
-                  {block.title}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-slate-800 pb-3">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                  {blockIdx + 1}. {block.title}
                 </h2>
-                <span className="rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  {block.content_type}
+                <span className="rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-950 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                  {lesson.is_gatekeeper ? "Ôn nhanh trước khi thi" : "Kiến thức cốt lõi"}
                 </span>
               </div>
 
@@ -256,14 +370,16 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
               {Array.isArray(body.items) && (
                 <div className="mt-4 space-y-4">
                   {typeof body.intro_vi === "string" && (
-                    <p className="text-xs text-slate-400">{body.intro_vi}</p>
+                    <p className="text-xs text-stone-600 dark:text-slate-400">
+                      {body.intro_vi}
+                    </p>
                   )}
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     {(body.items as Array<Record<string, unknown>>).map(
                       (item, idx) => (
                         <div
                           key={idx}
-                          className="rounded-2xl border border-slate-800/90 bg-slate-950/60 p-4 transition hover:border-slate-700"
+                          className="rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/75 dark:bg-slate-950/60 p-4 transition hover:border-[#0F766E]/50"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div>
@@ -281,12 +397,12 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                                   )
                                 )}
                                 {showSinoViet && Boolean(item.sino_vietnamese) && (
-                                  <span className="rounded-md border border-amber-500/30 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-300">
+                                  <span className="rounded-md border border-amber-500/30 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 text-xs font-bold text-amber-800 dark:text-amber-300">
                                     Hán-Việt: {String(item.sino_vietnamese)}
                                   </span>
                                 )}
                               </div>
-                              <div className="mt-1 text-xs font-medium text-stone-500 dark:text-slate-500">
+                              <div className="mt-1 text-xs font-medium text-stone-500 dark:text-slate-400">
                                 {String(item.part_of_speech)}
                                 {Boolean(item.hsk3_band) &&
                                   ` • ${String(item.hsk3_band)}`}
@@ -303,7 +419,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                                   lesson.language_code
                                 )
                               }
-                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 dark:border-slate-800 bg-stone-50 dark:bg-slate-900/80 text-[#0F766E] dark:text-teal-400 transition hover:bg-stone-100"
+                              className="flex h-9 w-9 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F766E] dark:text-teal-400 transition hover:bg-teal-50"
                               title="Nghe phát âm"
                             >
                               <Volume2 className="h-4 w-4" />
@@ -319,9 +435,9 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                             </p>
                           )}
 
-                          <div className="mt-2.5 rounded-lg border border-stone-200 dark:border-slate-800/80 bg-stone-50/80 dark:bg-slate-900/80 p-3 text-xs">
-                            <div className="font-medium text-slate-900 dark:text-slate-200 font-hanzi">
-                              Ví dụ: {String(item.example_target)}
+                          <div className="mt-2.5 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-3 text-xs">
+                            <div className="text-base font-medium text-slate-900 dark:text-slate-100 font-hanzi">
+                              {String(item.example_target)}
                             </div>
                             {showPhonetic && Boolean(item.example_phonetic) && (
                               <div className="mt-1">
@@ -343,11 +459,11 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
 
                           {showStrokeOrder &&
                             Array.isArray(item.stroke_order_guide) && (
-                              <div className="mt-2.5 rounded-lg border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 p-3 text-xs text-emerald-800 dark:text-emerald-200">
+                              <div className="mt-2.5 rounded-lg border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 p-3 text-xs text-emerald-900 dark:text-emerald-200">
                                 <div className="font-bold text-emerald-700 dark:text-emerald-300">
-                                  ✍️ Thứ tự nét & Gợi ý:
+                                  Thứ tự nét & Gợi ý:
                                 </div>
-                                <ul className="mt-1 list-disc pl-4 space-y-0.5 text-emerald-800/90 dark:text-emerald-200/90">
+                                <ul className="mt-1 list-disc pl-4 space-y-0.5 text-emerald-800 dark:text-emerald-200/90">
                                   {(item.stroke_order_guide as string[]).map(
                                     (st, sIdx) => (
                                       <li key={sIdx}>{st}</li>
@@ -365,26 +481,26 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
 
               {/* Render Grammar Rules */}
               {Array.isArray(body.rules) && (
-                <div className="mt-4 space-y-4">
+                <div className="mt-4 space-y-3.5">
                   {(body.rules as Array<Record<string, unknown>>).map(
                     (rule, rIdx) => (
                       <div
                         key={rIdx}
-                        className="rounded-xl border border-stone-200 dark:border-slate-800/90 bg-stone-50/60 dark:bg-slate-950/60 p-4"
+                        className="rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/80 dark:bg-slate-950/60 p-4"
                       >
                         <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                           {String(rule.heading || rule.rule_name)}
                         </h3>
                         {Boolean(rule.formula) && (
-                          <div className="mt-2 rounded-lg border border-teal-600/25 bg-teal-50 dark:bg-slate-950 px-3 py-2 font-mono text-xs font-semibold text-[#0F766E] dark:text-teal-300">
+                          <div className="mt-2 rounded-lg border border-teal-600/25 bg-teal-50/80 dark:bg-teal-950/30 px-3.5 py-2.5 text-sm font-semibold font-hanzi text-[#0F766E] dark:text-teal-300">
                             {String(rule.formula)}
                           </div>
                         )}
-                        <p className="mt-2 text-xs leading-relaxed text-stone-600 dark:text-slate-300">
+                        <p className="mt-2 text-xs sm:text-sm leading-relaxed text-stone-700 dark:text-slate-300">
                           {String(rule.explanation_vi)}
                         </p>
                         {Array.isArray(rule.examples) && (
-                          <ul className="mt-2 space-y-1 text-xs font-medium text-stone-500 dark:text-slate-400">
+                          <ul className="mt-2 space-y-1 text-xs font-medium text-stone-600 dark:text-slate-400">
                             {(rule.examples as string[]).map((ex, eIdx) => (
                               <li key={eIdx}>• {ex}</li>
                             ))}
@@ -408,7 +524,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                         <h3 className="text-sm font-bold text-[#0F766E] dark:text-teal-200">
                           {String(sec.heading)}
                         </h3>
-                        <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-stone-600 dark:text-slate-300">
+                        <p className="mt-1 whitespace-pre-line text-xs sm:text-sm leading-relaxed text-stone-700 dark:text-slate-300">
                           {String(sec.explanation_vi)}
                         </p>
                         {Array.isArray(sec.examples) && (
@@ -418,10 +534,10 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                             ).map((ex, idx) => (
                               <div
                                 key={idx}
-                                className="flex items-center justify-between rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3 shadow-none"
+                                className="flex items-center justify-between rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-none"
                               >
                                 <div className="text-xs">
-                                  <div className="text-base font-bold font-hanzi text-slate-900 dark:text-white">
+                                  <div className="text-lg font-bold font-hanzi text-slate-900 dark:text-white">
                                     {ex.hanzi}
                                   </div>
                                   {showPhonetic && (
@@ -435,7 +551,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                                     </div>
                                   )}
                                   {showMeaningVi && (
-                                    <div className="text-stone-500 dark:text-slate-400">
+                                    <div className="text-stone-600 dark:text-slate-400">
                                       {ex.meaning_vi}
                                     </div>
                                   )}
@@ -448,7 +564,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                                       lesson.language_code
                                     )
                                   }
-                                  className="flex h-8 w-8 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-stone-100"
+                                  className="flex h-8 w-8 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50"
                                 >
                                   <Volume2 className="h-4 w-4" />
                                 </button>
@@ -469,28 +585,28 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                     (line, lIdx) => (
                       <div
                         key={lIdx}
-                        className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-slate-800/90 bg-stone-50/60 dark:bg-slate-950/60 p-4"
+                        className="flex items-start justify-between gap-4 rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/80 dark:bg-slate-950/60 p-4"
                       >
                         <div className="space-y-1">
                           <div className="text-xs font-bold text-[#0F766E] dark:text-teal-400">
                             {line.speaker}
                           </div>
-                          <div className="text-sm font-bold text-slate-900 dark:text-white font-hanzi">
+                          <div className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white font-hanzi leading-relaxed">
                             {line.text}
                           </div>
                           {showPhonetic && line.phonetic && (
-                            <div className="mt-1">
+                            <div className="mt-0.5">
                               {lesson.language_code === "en" ? (
                                 <IpaBadge phonetic={line.phonetic} language="en" size="sm" />
                               ) : (
-                                <div className="text-xs font-mono font-medium text-stone-500 dark:text-slate-400">
+                                <div className="text-xs font-mono font-semibold text-[#0F766E] dark:text-teal-400">
                                   {line.phonetic}
                                 </div>
                               )}
                             </div>
                           )}
                           {showMeaningVi && line.vi && (
-                            <div className="text-xs text-stone-600 dark:text-slate-400">
+                            <div className="text-xs sm:text-sm text-stone-600 dark:text-slate-400">
                               → {line.vi}
                             </div>
                           )}
@@ -500,7 +616,8 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                           onClick={() =>
                             speakNativeAudio(line.text, lesson.language_code)
                           }
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 text-[#0F766E] dark:text-teal-400 hover:bg-stone-100 transition"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50 transition"
+                          title="Nghe câu thoại"
                         >
                           <Volume2 className="h-4 w-4" />
                         </button>
@@ -512,7 +629,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
 
               {/* Render Theory Overview */}
               {typeof body.overview_vi === "string" && (
-                <p className="mt-3 text-xs leading-relaxed text-slate-300">
+                <p className="mt-3 text-xs sm:text-sm leading-relaxed text-stone-700 dark:text-slate-300">
                   {body.overview_vi}
                 </p>
               )}
@@ -521,153 +638,157 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
         })}
       </div>
 
-      {/* Level-Matched Key Vocabulary Bank (12 curated words per lesson) */}
-      {lesson.vocabulary_items && lesson.vocabulary_items.length > 0 && (
-        <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-none space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 dark:border-slate-800 pb-3">
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-[#0F766E] dark:text-teal-400" />
-                <span>
-                  Từ vựng trọng tâm theo cấp độ ({lesson.vocabulary_items.length} từ)
-                </span>
-              </h2>
-              <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
-                Luyện nghe phát âm, âm Hán-Việt và câu ví dụ gắn liền với chặng {lesson.level_code}.
-              </p>
+      {/* Level-Matched Key Vocabulary Bank (shown for regular lessons to reinforce study) */}
+      {!lesson.is_gatekeeper &&
+        lesson.vocabulary_items &&
+        lesson.vocabulary_items.length > 0 && (
+          <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-none space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 dark:border-slate-800 pb-3">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <BookOpen className="h-4 w-4 text-[#0F766E] dark:text-teal-400" />
+                  <span>
+                    Từ vựng trọng tâm của bài ({lesson.vocabulary_items.length} từ)
+                  </span>
+                </h2>
+                <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
+                  Nghe phát âm chuẩn, ghi nhớ âm Hán-Việt và ví dụ gắn liền với chặng {lesson.level_code}.
+                </p>
+              </div>
+              <Link
+                href={`/vocabulary?tab=flashcard&level=${encodeURIComponent(practiceLevel)}`}
+                className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-[#0F766E] dark:text-teal-300 hover:border-[#0F766E] transition"
+              >
+                <span>Ôn Flashcard chặng này</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </div>
-            <Link
-              href={`/vocabulary?level=${encodeURIComponent(
-                lesson.vocabulary_items[0]?.level_tag || "HSK3-L1"
-              )}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-[#0F766E] dark:text-teal-300 hover:border-[#0F766E] transition"
-            >
-              <span>Mở toàn bộ kho từ vựng</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {lesson.vocabulary_items.map((v) => {
-              const strokes =
-                typeof v.metadata?.strokes === "number" ? v.metadata.strokes : null;
-              return (
-                <div
-                  key={v.id}
-                  className="rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/70 dark:bg-slate-950/60 p-3.5 space-y-1.5"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xl font-bold font-hanzi text-slate-900 dark:text-white">
-                          {v.term}
-                        </span>
-                        {strokes && strokes > 0 && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-medium">
-                            {strokes} nét
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {lesson.vocabulary_items.map((v) => {
+                const strokes =
+                  typeof v.metadata?.strokes === "number" ? v.metadata.strokes : null;
+                return (
+                  <div
+                    key={v.id}
+                    className="rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/80 dark:bg-slate-950/60 p-3.5 space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xl font-bold font-hanzi text-slate-900 dark:text-white">
+                            {v.term}
                           </span>
+                          {strokes && strokes > 0 && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-medium">
+                              {strokes} nét
+                            </span>
+                          )}
+                        </div>
+                        {showPhonetic && v.phonetic && (
+                          <div className="text-xs font-mono font-semibold text-[#0F766E] dark:text-teal-400">
+                            {v.phonetic}
+                          </div>
+                        )}
+                        {showSinoViet && v.sino_vietnamese && (
+                          <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                            Hán-Việt: {v.sino_vietnamese}
+                          </div>
                         )}
                       </div>
-                      {showPhonetic && v.phonetic && (
-                        <div className="text-xs font-mono font-semibold text-[#0F766E] dark:text-teal-400">
-                          {v.phonetic}
-                        </div>
-                      )}
-                      {showSinoViet && v.sino_vietnamese && (
-                        <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                          Hán-Việt: {v.sino_vietnamese}
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakNativeAudio(v.term, lesson.language_code)
+                        }
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50 transition"
+                        title="Nghe phát âm"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        speakNativeAudio(v.term, lesson.language_code)
-                      }
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50 transition"
-                      title="Nghe phát âm"
-                    >
-                      <Volume2 className="h-3.5 w-3.5" />
-                    </button>
+                    {showMeaningVi && (
+                      <div className="text-xs text-slate-800 dark:text-slate-200 font-medium">
+                        {v.meaning_vi}
+                      </div>
+                    )}
+                    {v.example_target && (
+                      <div className="text-xs text-stone-600 dark:text-slate-400 border-t border-stone-200/70 dark:border-slate-800 pt-1.5 font-hanzi line-clamp-2">
+                        {v.example_target}
+                      </div>
+                    )}
                   </div>
-                  {showMeaningVi && (
-                    <div className="text-xs text-slate-800 dark:text-slate-200 font-medium">
-                      {v.meaning_vi}
-                    </div>
-                  )}
-                  {v.example_target && (
-                    <div className="text-[11px] text-stone-600 dark:text-slate-400 border-t border-stone-200/70 dark:border-slate-800 pt-1.5 font-hanzi line-clamp-2">
-                      {v.example_target}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+                );
+              })}
+            </div>
+          </section>
+        )}
 
-      {/* Interactive Gatekeeper & Practice Quiz Section */}
+      {/* Interactive Practice or Milestone Checkpoint Quiz Section */}
       {activeExercise && (
-        <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-8 shadow-none">
+        <section
+          id="lesson-quiz-section"
+          className={cn(
+            "rounded-xl border bg-white dark:bg-slate-900 p-5 sm:p-7 shadow-none",
+            lesson.is_gatekeeper
+              ? "border-amber-400/70 dark:border-amber-500/40"
+              : "border-stone-200 dark:border-slate-800"
+          )}
+        >
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200 dark:border-slate-800 pb-4">
             <div>
-              <div className="inline-flex items-center gap-2 rounded-md border border-teal-600/25 bg-teal-50 dark:bg-teal-950/60 px-2.5 py-1 text-xs font-bold text-[#0F766E] dark:text-teal-300">
-                <ShieldCheck className="h-4 w-4" />
+              <div
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs font-bold",
+                  lesson.is_gatekeeper
+                    ? "border-amber-400/50 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300"
+                    : "border-teal-600/25 bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-300"
+                )}
+              >
+                {lesson.is_gatekeeper ? (
+                  <Trophy className="h-4 w-4" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4" />
+                )}
                 <span>
                   {lesson.is_gatekeeper
-                    ? `BÀI ĐÁNH GIÁ CẤP ĐỘ • NGƯỠNG ĐẠT ≥ ${lesson.passing_threshold}%`
-                    : `BÀI TẬP CỦNG CỐ • NGƯỠNG ĐẠT ≥ ${lesson.passing_threshold}%`}
+                    ? `BÀI KIỂM TRA CHẶNG • NGƯỠNG ĐẠT >= ${lesson.passing_threshold}%`
+                    : `BÀI TẬP CỦNG CỐ • NGƯỠNG ĐẠT >= ${lesson.passing_threshold}%`}
                 </span>
               </div>
-              <h2 className="mt-2 text-xl font-bold text-slate-900 dark:text-white">
+              <h2 className="mt-2 text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
                 {activeExercise.title}
               </h2>
-              <p className="text-xs text-stone-500 dark:text-slate-400">
+              <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
                 {activeExercise.instructions_vi}
               </p>
             </div>
 
-            {/* Quick Test Scenario Helper */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const wrongMap: Record<string, string> = {};
-                  activeExercise.questions.forEach((q) => {
-                    const opts = q.prompt_json.options || [];
-                    wrongMap[q.id] = opts[opts.length - 1] || "wrong_answer";
-                  });
-                  setSelectedAnswers(wrongMap);
-                  void handleSubmitQuiz(wrongMap);
-                }}
-                className="rounded-lg border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-950/40 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300 transition hover:bg-rose-100"
-              >
-                ⚡ Test kịch bản &lt; 80% (Kích hoạt AI Remediation)
-              </button>
+            <div className="rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-950 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
+              Đã chọn: {answeredCount}/{totalQuestions} câu
             </div>
           </div>
 
           {/* Questions List */}
-          <div className="mt-6 space-y-5">
+          <div className="mt-5 space-y-4">
             {activeExercise.questions.map((q, idx) => {
               const options = q.prompt_json.options || [];
               const currentVal = selectedAnswers[q.id] || "";
               return (
                 <div
                   key={q.id}
-                  className="rounded-xl border border-stone-200 dark:border-slate-800 bg-stone-50/60 dark:bg-slate-950/70 p-5"
+                  className="rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/75 dark:bg-slate-950/60 p-4 sm:p-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
-                      Câu {idx + 1} • #{q.skill_tag}
+                      Câu {idx + 1}/{totalQuestions}
                     </span>
-                    <span className="text-xs font-semibold text-stone-500 dark:text-slate-500">
+                    <span className="text-xs font-semibold text-stone-500 dark:text-slate-400">
                       {q.points} điểm
                     </span>
                   </div>
 
-                  <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">
+                  <p className="mt-2 text-sm sm:text-base font-semibold text-slate-900 dark:text-white whitespace-pre-line font-hanzi">
                     {q.prompt_json.question || q.prompt_json.prompt}
                   </p>
 
@@ -685,10 +806,10 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                             }))
                           }
                           className={cn(
-                            "flex items-center justify-between rounded-lg border p-3.5 text-left text-xs font-semibold transition-all",
+                            "flex items-center justify-between rounded-md border p-3.5 text-left text-xs sm:text-sm font-semibold font-hanzi transition-all",
                             isSelected
                               ? "border-[#0F766E] bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-200 ring-1 ring-[#0F766E]"
-                              : "border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 text-slate-800 dark:text-slate-300 hover:border-stone-300 hover:text-slate-900 dark:hover:text-white"
+                              : "border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]/50"
                           )}
                         >
                           <span>{opt}</span>
@@ -701,87 +822,113 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
             })}
           </div>
 
-          <div className="mt-6 flex justify-end">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-stone-500 dark:text-slate-400">
+              {answeredCount < totalQuestions
+                ? `Còn ${totalQuestions - answeredCount} câu chưa chọn đáp án.`
+                : "Bạn đã chọn đủ tất cả câu hỏi — sẵn sàng nộp bài!"}
+            </span>
             <button
               type="button"
               disabled={submitting}
               onClick={() => void handleSubmitQuiz()}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-6 py-2.5 text-sm font-bold text-white shadow-none transition disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-md bg-[#0F766E] hover:bg-teal-800 px-6 py-2.5 text-sm font-bold text-white shadow-none transition disabled:opacity-50"
             >
-              <BookOpen className="h-4 w-4" />
+              <ClipboardCheck className="h-4 w-4" />
               <span>
                 {submitting
-                  ? "Đang chấm điểm & Phân tích..."
-                  : "Nộp bài & Đánh giá"}
+                  ? "Đang chấm điểm..."
+                  : lesson.is_gatekeeper
+                  ? "Nộp Bài Kiểm Tra Chặng"
+                  : "Nộp bài & Hoàn thành"}
               </span>
             </button>
           </div>
 
           {/* Grading Result & Adaptive Remediation */}
           {gradingResult && (
-            <div className="mt-8 space-y-6 border-t border-stone-200 dark:border-slate-800 pt-6">
+            <div className="mt-7 space-y-5 border-t border-stone-200 dark:border-slate-800 pt-6">
               <div
                 className={cn(
-                  "rounded-xl border p-6",
+                  "rounded-xl border p-5 sm:p-6",
                   gradingResult.passed
-                    ? "border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200"
-                    : "border-rose-500/40 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200"
+                    ? "border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200"
+                    : "border-rose-400/50 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200"
                 )}
               >
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-start gap-3">
                     {gradingResult.passed ? (
-                      <CheckCircle2 className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
+                      lesson.is_gatekeeper ? (
+                        <Trophy className="h-8 w-8 text-amber-600 dark:text-amber-400 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="h-8 w-8 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      )
                     ) : (
-                      <AlertTriangle className="h-8 w-8 text-rose-600 dark:text-rose-400" />
+                      <AlertTriangle className="h-8 w-8 text-rose-600 dark:text-rose-400 shrink-0" />
                     )}
                     <div>
                       <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                         {gradingResult.passed
-                          ? `ĐẠT CHUẨN: ${gradingResult.score_percent}% (+${gradingResult.xp_awarded} XP)`
-                          : `CHƯA ĐẠT: ${gradingResult.score_percent}% (Yêu cầu ≥ ${gradingResult.passing_threshold}%)`}
+                          ? `${lesson.is_gatekeeper ? "VƯỢT MỐC CHẶNG" : "HOÀN THÀNH"}: ${gradingResult.score_percent}% (+${gradingResult.xp_awarded} XP)`
+                          : `CHƯA ĐẠT: ${gradingResult.score_percent}% (Cần >= ${gradingResult.passing_threshold}%)`}
                       </h3>
-                      <p className="mt-1 text-xs text-stone-600 dark:text-slate-300">
+                      <p className="mt-1 text-xs sm:text-sm text-stone-700 dark:text-slate-300 leading-relaxed">
                         {gradingResult.ai_diagnostic_summary_vi}
                       </p>
                     </div>
                   </div>
 
-                  {gradingResult.passed &&
-                    gradingResult.unlocked_next_lesson_id && (
-                      <Link
-                        href={`/lesson?id=${gradingResult.unlocked_next_lesson_id}`}
-                        className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-none hover:bg-emerald-500 transition"
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!gradingResult.passed && (
+                      <button
+                        type="button"
+                        onClick={handleRetryQuiz}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-slate-800 dark:text-slate-200 hover:border-[#0F766E] transition"
                       >
-                        <span>
-                          Học tiếp:{" "}
-                          {gradingResult.unlocked_next_lesson_title ||
-                            "Bài tiếp theo"}
-                        </span>
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Làm lại ngay</span>
+                      </button>
                     )}
+
+                    {gradingResult.passed &&
+                      gradingResult.unlocked_next_lesson_id && (
+                        <Link
+                          href={`/lesson?id=${gradingResult.unlocked_next_lesson_id}`}
+                          className="inline-flex items-center gap-2 rounded-md bg-[#0F766E] hover:bg-teal-800 px-4 py-2.5 text-xs font-bold text-white transition"
+                        >
+                          <span>
+                            Tiếp theo:{" "}
+                            {gradingResult.unlocked_next_lesson_title ||
+                              "Bước tiếp theo"}
+                          </span>
+                          <ArrowRight className="h-4 w-4" />
+                        </Link>
+                      )}
+                  </div>
                 </div>
               </div>
 
               {/* Per-question explanation */}
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Chi tiết từng câu:
+                  Giải thích chi tiết từng câu:
                 </h4>
                 {gradingResult.question_feedbacks.map((fb) => (
                   <div
                     key={fb.question_id}
-                    className="rounded-lg border border-stone-200 dark:border-slate-800 bg-stone-50/70 dark:bg-slate-950/70 p-4 text-xs"
+                    className="rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/80 dark:bg-slate-950/70 p-4 text-xs"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-slate-900 dark:text-slate-200 font-hanzi">
                         {fb.question_prompt}
                       </span>
                       <span
                         className={cn(
-                          "inline-flex items-center gap-1 font-bold",
-                          fb.is_correct ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                          "inline-flex items-center gap-1 font-bold shrink-0",
+                          fb.is_correct
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : "text-rose-600 dark:text-rose-400"
                         )}
                       >
                         {fb.is_correct ? (
@@ -790,20 +937,23 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                           </>
                         ) : (
                           <>
-                            <XCircle className="h-4 w-4" /> Sai (#{fb.skill_tag})
+                            <XCircle className="h-4 w-4" /> Sai
                           </>
                         )}
                       </span>
                     </div>
-                    <div className="mt-1.5 text-stone-500 dark:text-slate-400">
-                      • Bạn chọn: <strong className="text-slate-800 dark:text-white">{fb.user_answer}</strong> |
-                      Đáp án:{" "}
+                    <div className="mt-1.5 text-stone-600 dark:text-slate-400">
+                      • Bạn chọn:{" "}
+                      <strong className="text-slate-900 dark:text-white">
+                        {fb.user_answer}
+                      </strong>{" "}
+                      | Đáp án:{" "}
                       <strong className="text-emerald-700 dark:text-emerald-400">
                         {fb.correct_answer}
                       </strong>
                     </div>
-                    <div className="mt-1 text-stone-600 dark:text-slate-300">
-                      💡 {fb.explanation_vi}
+                    <div className="mt-1 text-stone-700 dark:text-slate-300">
+                      Giải thích: {fb.explanation_vi}
                     </div>
                   </div>
                 ))}
@@ -812,18 +962,15 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
               {/* AI-Generated Remedial Drills when < 80% */}
               {!gradingResult.passed &&
                 gradingResult.remedial_drills.length > 0 && (
-                  <div className="rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 p-5 sm:p-6 shadow-none">
+                  <div className="rounded-xl border border-amber-400/50 bg-amber-50 dark:bg-amber-950/30 p-5 sm:p-6 shadow-none">
                     <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
                       <BookOpen className="h-5 w-5 text-amber-600 dark:text-amber-400" />
                       <h4 className="text-base font-extrabold text-slate-900 dark:text-white">
-                        Bài Bổ Trợ Tức Thì (AI Adaptive Remediation)
+                        Bài Bổ Trợ Tức Thì cho phần bạn vừa nhầm
                       </h4>
                     </div>
-                    <p className="mt-1 text-xs text-amber-800/80 dark:text-amber-200/80">
-                      Phát hiện lỗ hổng ở kỹ năng:{" "}
-                      <strong className="text-amber-700 dark:text-amber-300">
-                        {gradingResult.failed_skill_tags.join(", ")}
-                      </strong>. Hãy hoàn thành các câu củng cố sau:
+                    <p className="mt-1 text-xs text-amber-900/80 dark:text-amber-200/80">
+                      Ôn nhanh quy tắc và làm thử các câu củng cố này trước khi thi lại:
                     </p>
 
                     <div className="mt-4 space-y-4">
@@ -833,16 +980,13 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                         return (
                           <div
                             key={drill.skill_tag}
-                            className="rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 p-4 shadow-none"
+                            className="rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-none"
                           >
-                            <div className="text-xs font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
-                              #{drill.skill_tag}
-                            </div>
-                            <h5 className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+                            <h5 className="text-sm font-bold text-slate-900 dark:text-white">
                               {drill.title_vi}
                             </h5>
-                            <p className="mt-1 rounded-md border border-stone-200 dark:border-slate-800 bg-stone-50 dark:bg-slate-950/80 p-3 text-xs leading-relaxed text-stone-600 dark:text-slate-300">
-                              📖 <strong>Quy tắc:</strong>{" "}
+                            <p className="mt-1.5 rounded-md border border-stone-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-slate-950 p-3 text-xs leading-relaxed text-stone-700 dark:text-slate-300">
+                              <strong>Quy tắc:</strong>{" "}
                               {drill.grammar_or_phonetic_rule_vi}
                             </p>
 
@@ -866,7 +1010,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                                       ? isRight
                                         ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200"
                                         : "border-rose-500 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200"
-                                      : "border-stone-200 dark:border-slate-800 bg-stone-50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-300 hover:border-stone-300 hover:text-slate-900 dark:hover:text-white"
+                                      : "border-stone-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]"
                                   )}
                                 >
                                   {opt}
@@ -876,13 +1020,13 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                             {chosen && (
                               <div
                                 className={cn(
-                                  "mt-2 rounded-lg p-2.5 text-xs font-medium border",
+                                  "mt-2 rounded-md p-2.5 text-xs font-medium border",
                                   isRight
-                                    ? "border-emerald-500/30 bg-emerald-950/40 text-emerald-300"
-                                    : "border-rose-500/30 bg-rose-950/40 text-rose-300"
+                                    ? "border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300"
+                                    : "border-rose-500/30 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300"
                                 )}
                               >
-                                {isRight ? "✅ Chính xác! " : "❌ Chưa đúng. "}
+                                {isRight ? "Chính xác! " : "Chưa đúng. "}
                                 {drill.explanation_vi}
                               </div>
                             )}

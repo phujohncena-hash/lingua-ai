@@ -111,6 +111,12 @@ def resolve_database_url() -> tuple[str, str, dict[str, Any]]:
     normalized_url, pg_connect_args, is_remote_pg = normalize_async_database_url(
         settings.DATABASE_URL
     )
+    if not normalized_url:
+        logger.info(
+            "DATABASE_URL is empty; using local async SQLite (%s).",
+            settings.LOCAL_SQLITE_URL,
+        )
+        return settings.LOCAL_SQLITE_URL, "sqlite_default", {}
     if normalized_url.startswith("postgresql"):
         # Always trust configured remote cloud PostgreSQL (e.g. Neon) without falling back to ephemeral SQLite
         if is_remote_pg:

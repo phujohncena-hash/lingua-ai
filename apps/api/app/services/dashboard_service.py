@@ -15,7 +15,10 @@ from app.schemas.dashboard import (
     RecommendedLessonSummary,
     SkillRadarMetric,
 )
-from app.services.roadmap_service import ensure_user_progress_initialized
+from app.services.roadmap_service import (
+    build_today_study_plan,
+    ensure_user_progress_initialized,
+)
 
 
 async def get_dashboard_overview(
@@ -212,6 +215,14 @@ async def get_dashboard_overview(
             highlights=rep.get("highlights", []),
         )
 
+    today_plan = await build_today_study_plan(
+        db=db,
+        user_id=user.id,
+        language_code=lang_code,
+        profile=profile,
+        progress_map=progress_map,
+    )
+
     return DashboardOverviewResponse(
         user_full_name=user.full_name,
         active_language_code=lang_code,
@@ -236,4 +247,5 @@ async def get_dashboard_overview(
         due_vocabulary_preview=due_preview,
         high_priority_mistakes=mistakes_schema,
         recent_voice_feedback=recent_voice,
+        today_plan=today_plan,
     )

@@ -4,6 +4,8 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.curriculum import TodayStudyPlanSchema
+
 
 class SkillRadarMetric(BaseModel):
     skill: str
@@ -102,3 +104,4 @@ class DashboardOverviewResponse(BaseModel):
     due_vocabulary_preview: list[DueVocabularyItemSchema]
     high_priority_mistakes: list[MistakeLedgerItemSchema]
     recent_voice_feedback: RecentVoiceSessionFeedbackSchema | None = None
+    today_plan: TodayStudyPlanSchema | None = None

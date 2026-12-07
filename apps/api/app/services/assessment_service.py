@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 import uuid
 
@@ -172,10 +172,16 @@ async def submit_and_evaluate_exercise(
     if passed:
         new_status = "completed"
         xp_awarded = lesson.xp_reward
-        ai_summary_vi = (
-            f"Xuất sắc! Bạn đạt {score_percent}% (vượt ngưỡng chuẩn Gatekeeper {threshold:.0f}%). "
-            "Hệ thống đã ghi nhận năng lực của bạn và mở khóa bài học tiếp theo trên lộ trình!"
-        )
+        if lesson.is_gatekeeper:
+            ai_summary_vi = (
+                f"CHÚC MỪNG VƯỢT MỐC KIỂM TRA CHẶNG! Bạn đạt {score_percent}% (ngưỡng chuẩn >= {threshold:.0f}%). "
+                "Hệ thống đã trao huy hiệu hoàn thành Chặng và mở khóa Chặng học tiếp theo trên lộ trình!"
+            )
+        else:
+            ai_summary_vi = (
+                f"Tuyệt vời! Bạn đạt {score_percent}% (ngưỡng chuẩn >= {threshold:.0f}%). "
+                "Hệ thống đã ghi nhận hoàn thành bài học hôm nay và mở khóa bước tiếp theo tiến gần Bài Kiểm Tra Chặng!"
+            )
         if prog:
             prog.status = "completed"
             prog.best_score = max(prog.best_score, score_percent)
@@ -191,13 +197,14 @@ async def submit_and_evaluate_exercise(
             progress_map=progress_map,
         )
 
-        # Award XP and boost corresponding SkillAssessment score
+        # Award XP, update daily study minutes + streak, and boost SkillAssessment score
         await _reward_user_xp_and_skill_radar(
             db=db,
             user_id=user_id,
             language_code=lang_code,
             xp_delta=xp_awarded,
             skill_focus=exercise.skill_focus,
+            minutes_delta=max(10, min(25, lesson.estimated_minutes)),
         )
     else:
         new_status = "needs_remediation"
@@ -364,13 +371,23 @@ async def _reward_user_xp_and_skill_radar(
     language_code: str,
     xp_delta: int,
     skill_focus: str,
+    minutes_delta: int = 12,
 ) -> None:
     profile = (
         await db.execute(select(UserProfile).where(UserProfile.user_id == user_id))
     ).scalar_one_or_none()
     if profile:
+        today = date.today()
+        if profile.last_activity_date is None:
+            profile.current_streak_days = max(1, profile.current_streak_days)
+        elif profile.last_activity_date == today - timedelta(days=1):
+            profile.current_streak_days += 1
+        elif profile.last_activity_date < today - timedelta(days=1):
+            profile.current_streak_days = 1
+        profile.longest_streak_days = max(profile.longest_streak_days, profile.current_streak_days)
+        profile.last_activity_date = today
         profile.total_xp += xp_delta
-        profile.today_studied_minutes = min(240, profile.today_studied_minutes + 10)
+        profile.today_studied_minutes = min(240, profile.today_studied_minutes + minutes_delta)
 
     assessment = (
         await db.execute(

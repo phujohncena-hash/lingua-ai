@@ -16,6 +16,7 @@ from app.models.voice import AIConversation, ConversationMessage
 from app.seeds.import_hsk_vocab import import_complete_hsk_vocabulary
 from app.seeds.seed_chinese import seed_chinese_curriculum
 from app.seeds.seed_chinese_extended import ensure_chinese_extended_curriculum
+from app.seeds.seed_chinese_roadmap_structured import ensure_chinese_structured_roadmap
 from app.seeds.seed_english import seed_english_curriculum
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ async def ensure_database_seeded() -> None:
         ).scalar_one_or_none()
         if existing_lang is not None:
             await ensure_chinese_extended_curriculum(db)
+            await ensure_chinese_structured_roadmap(db)
             await import_complete_hsk_vocabulary(db)
             return
 
@@ -59,7 +61,6 @@ async def ensure_database_seeded() -> None:
         logger.info("Seeding LinguaAI initial Languages, Curriculum (EN & ZH), FSRS, and Mistake Ledger...")
         await _seed_all_data(db)
         await db.commit()
-        await ensure_chinese_extended_curriculum(db)
         await import_complete_hsk_vocabulary(db)
         logger.info("LinguaAI database seeding completed successfully.")
 
@@ -103,9 +104,12 @@ async def _seed_all_data(db: AsyncSession) -> None:
     db.add_all([lang_en, lang_zh])
     await db.flush()
 
-    # 2. Seed English & Chinese Curricula
+    # 2. Seed English & Chinese Curricula (including full 12-Unit / 48-Lesson Structured Chinese Roadmap)
     en_vocabs = await seed_english_curriculum(db)
     zh_vocabs = await seed_chinese_curriculum(db)
+    await db.flush()
+    await ensure_chinese_extended_curriculum(db)
+    await ensure_chinese_structured_roadmap(db)
 
     # 3. Seed Official Exam Modules (Preview for Exam Center)
     exam_ielts = ExamModule(

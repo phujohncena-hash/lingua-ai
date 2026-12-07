@@ -103,6 +103,76 @@ export interface RecentVoiceSessionFeedback {
   }>;
 }
 
+export interface UnitStepNode {
+  lesson_id: string;
+  slug: string;
+  title: string;
+  short_label: string;
+  lesson_type: string;
+  is_gatekeeper: boolean;
+  order_index: number;
+  estimated_minutes: number;
+  xp_reward: number;
+  status: "locked" | "unlocked" | "in_progress" | "completed" | "needs_remediation";
+  best_score: number;
+  is_today_target: boolean;
+}
+
+export interface NextCheckpointInfo {
+  lesson_id: string;
+  title: string;
+  unit_title: string;
+  checkpoint_number: number;
+  lessons_remaining: number;
+  is_ready: boolean;
+  passing_threshold: number;
+  xp_reward: number;
+  estimated_minutes: number;
+}
+
+export interface TodayMissionItem {
+  mission_id: string;
+  title_vi: string;
+  subtitle_vi: string;
+  completed: boolean;
+  xp_reward: number;
+  action_href: string;
+  action_label_vi: string;
+  category: "lesson" | "checkpoint" | "vocab" | "skill";
+}
+
+export interface TodayStudyPlan {
+  language_code: LanguageCode;
+  day_number: number;
+  daily_lesson_target: number;
+  completed_today_count: number;
+  daily_goal_minutes: number;
+  today_studied_minutes: number;
+  current_streak_days: number;
+  total_xp: number;
+  completed_lessons_count: number;
+  total_lessons_count: number;
+  roadmap_completion_percent: number;
+  checkpoints_passed: number;
+  total_checkpoints: number;
+  current_stage_code: string;
+  current_stage_title: string;
+  current_unit_number: number;
+  total_units: number;
+  current_unit_title: string;
+  current_unit_completed: number;
+  current_unit_total: number;
+  current_unit_steps: UnitStepNode[];
+  primary_lesson?: UnitStepNode | null;
+  today_queue: UnitStepNode[];
+  upcoming_nodes: UnitStepNode[];
+  next_checkpoint?: NextCheckpointInfo | null;
+  daily_missions: TodayMissionItem[];
+  completed_missions_count: number;
+  motivation_message_vi: string;
+  practice_level_code: string;
+}
+
 export interface DashboardOverview {
   user_full_name: string;
   active_language_code: LanguageCode;
@@ -127,6 +197,7 @@ export interface DashboardOverview {
   due_vocabulary_preview: DueVocabularyItem[];
   high_priority_mistakes: MistakeLedgerItem[];
   recent_voice_feedback?: RecentVoiceSessionFeedback | null;
+  today_plan?: TodayStudyPlan | null;
 }
 
 export interface RoadmapLessonNode {
@@ -185,6 +256,7 @@ export interface RoadmapData {
   path_type: string;
   metadata_json: Record<string, unknown>;
   levels: RoadmapLevelNode[];
+  today_plan?: TodayStudyPlan | null;
 }
 
 export interface LessonContentBlock {
@@ -239,6 +311,16 @@ export interface LessonDetail {
   course_title: string;
   status: string;
   best_score: number;
+  unit_number?: number;
+  total_units?: number;
+  position_in_unit?: number;
+  unit_total_lessons?: number;
+  global_lesson_number?: number;
+  total_roadmap_lessons?: number;
+  lessons_until_checkpoint?: number | null;
+  checkpoint_title?: string | null;
+  unit_steps?: UnitStepNode[];
+  practice_level_code?: string;
   contents: LessonContentBlock[];
   exercises: ExercisePublic[];
   vocabulary_items: Array<{

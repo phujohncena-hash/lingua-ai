@@ -7,14 +7,19 @@ from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.progress import LearningMistake
 from app.models.user import User
-from app.schemas.curriculum import RoadmapResponse
+from app.schemas.curriculum import RoadmapResponse, TodayStudyPlanSchema
 from app.schemas.progress import (
     GenerateRemedialRequest,
     GenerateRemedialResponse,
     RemedialDrillItem,
 )
 from pydantic import BaseModel
-from app.services.roadmap_service import get_learning_roadmap, unlock_roadmap_level
+from app.services.roadmap_service import (
+    build_today_study_plan,
+    get_learning_roadmap,
+    lock_sequential_roadmap,
+    unlock_roadmap_level,
+)
 
 router = APIRouter(prefix="/roadmap", tags=["Learning Roadmap & Adaptive AI"])
 
@@ -27,7 +32,46 @@ async def get_roadmap_endpoint(
 ) -> RoadmapResponse:
     """Get sequential & gated learning roadmap for English (CEFR) or Chinese (Pinyin + HSK 3.0 vs HSK 2.0)."""
     target_lang = lang or current_user.profile.active_language_code
-    return await get_learning_roadmap(db=db, user_id=current_user.id, language_code=target_lang)
+    return await get_learning_roadmap(
+        db=db,
+        user_id=current_user.id,
+        language_code=target_lang,
+        profile=current_user.profile,
+    )
+
+
+@router.get("/today-plan", response_model=TodayStudyPlanSchema | None)
+async def get_today_study_plan_endpoint(
+    lang: str | None = Query(default=None, pattern="^(en|zh)$"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> TodayStudyPlanSchema | None:
+    """Return today's guided lesson, unit milestone stepper, checkpoint countdown, and daily missions."""
+    target_lang = lang or current_user.profile.active_language_code
+    return await build_today_study_plan(
+        db=db,
+        user_id=current_user.id,
+        language_code=target_lang,
+        profile=current_user.profile,
+    )
+
+
+class LockSequentialRequest(BaseModel):
+    language_code: str = "zh"
+
+
+@router.post("/lock-sequential")
+async def lock_sequential_roadmap_endpoint(
+    payload: LockSequentialRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Restore sequential checkpoint-gated progression while preserving all completed lessons."""
+    return await lock_sequential_roadmap(
+        db=db,
+        user_id=current_user.id,
+        language_code=payload.language_code,
+    )
 
 
 class UnlockLevelRequest(BaseModel):

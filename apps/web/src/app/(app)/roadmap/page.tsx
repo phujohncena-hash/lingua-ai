@@ -12,12 +12,17 @@ import {
   ClipboardCheck,
   Clock,
   FileCheck,
+  GitBranch,
   GraduationCap,
+  Headphones,
   Layers,
   Lock,
   Mic,
+  PenTool,
   Play,
+  ShieldCheck,
   Target,
+  Trophy,
   Unlock,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
@@ -62,8 +67,8 @@ const HSK_GOAL_PLANS: HSKGoalPlan[] = [
     practiceLevel: "HSK2-2",
     coreGrammarVi: [
       "Trợ từ thời thái 正在, 了, 过 & phủ định 没",
-      "Câu so sánh chữ 比 cơ bản & Phân biệt 二 vs 两",
-      "Bổ ngữ kết quả & Bổ ngữ trình độ 得",
+      "Cấu trúc nhấn mạnh 是…的 & Khoảng cách 离",
+      "Bổ ngữ kết quả & Diễn đạt sắp xảy ra 快要…了 / 就要…了",
     ],
     recommendedDailyNewWords: 15,
     passingRuleVi: "Đạt >= 120/200 điểm (Nghe + Đọc).",
@@ -76,9 +81,9 @@ const HSK_GOAL_PLANS: HSKGoalPlan[] = [
     hskkPair: "Thi kèm HSKK Sơ cấp (>= 60/100)",
     practiceLevel: "HSK2-3",
     coreGrammarVi: [
-      "Câu chữ 把 & Câu bị động chữ 被",
-      "Phân biệt 才 vs 就, 又 vs 再, 除了…以外",
-      "Bổ ngữ xu hướng & Sắp xếp câu (连词成句)",
+      "Câu chữ 把, Câu bị động 被 & Trạng thái tiếp diễn 着",
+      "Phân biệt 才 vs 就, 又 vs 再, So sánh 比 & Bổ ngữ 得",
+      "Bổ ngữ kết quả, xu hướng kép & thời lượng",
     ],
     recommendedDailyNewWords: 20,
     passingRuleVi: "Đạt >= 180/300 điểm & HSKK Sơ cấp >= 60.",
@@ -92,8 +97,8 @@ const HSK_GOAL_PLANS: HSKGoalPlan[] = [
     practiceLevel: "HSK2-4",
     coreGrammarVi: [
       "Bộ liên từ cặp HSK 4: 既然…就, 尽管…但是, 连…都, 不是…而是",
-      "Bổ ngữ khả năng (看得懂/来得及) & Từ dễ nhầm",
-      "Xếp đoạn ABC & Mô tả tranh 4W HSKK Trung cấp",
+      "Bổ ngữ khả năng (看得懂/来不及/买不起) & Từ dễ nhầm",
+      "Xếp đoạn ABC, Câu hỏi tu từ & Mô tả tranh 4W HSKK",
     ],
     recommendedDailyNewWords: 20,
     passingRuleVi: "Đạt >= 180/300 điểm & HSKK Trung cấp >= 60.",
@@ -107,8 +112,8 @@ const HSK_GOAL_PLANS: HSKGoalPlan[] = [
     practiceLevel: "HSK2-5",
     coreGrammarVi: [
       "Từ cận nghĩa (偶尔/偶然, 体现/表现, 从而/于是)",
-      "Thành ngữ 4 chữ (成语) & Viết đoạn văn 80 chữ",
-      "Đọc hiểu báo chí & suy luận thái độ tác giả",
+      "Thành ngữ 4 chữ (成语) & Văn viết báo chí 书面语",
+      "Đọc hiểu suy luận & Viết đoạn văn 80 chữ",
     ],
     recommendedDailyNewWords: 25,
     passingRuleVi: "Đạt >= 180/300 điểm & HSKK Cao cấp >= 60.",
@@ -122,7 +127,7 @@ const HSK_GOAL_PLANS: HSKGoalPlan[] = [
     practiceLevel: "HSK2-6",
     coreGrammarVi: [
       "Nhận diện lỗi câu sai 病句 (通过…使…, 两面对一面, 句式杂糅)",
-      "Đọc nhanh văn bản dài & Tóm tắt 400 chữ",
+      "Đọc nhanh văn bản dài & Tóm tắt 1000 → 400 chữ (缩写)",
       "Văn viết học thuật & Tiếng Trung thương mại BCT",
     ],
     recommendedDailyNewWords: 30,
@@ -136,8 +141,41 @@ const LEVEL_TO_PRACTICE: Record<string, { level: string; label: string }> = {
   "HSK3-L2": { level: "HSK2-3", label: "HSK 3" },
   "HSK3-L3": { level: "HSK2-4", label: "HSK 4" },
   "HSK3-L4-L6": { level: "HSK2-5", label: "HSK 5–6" },
-  "HSK3-L7-L9": { level: "HSK3-L7-L9", label: "HSK 7–9" },
+  "HSK3-L7-L9": { level: "HSK3-L7", label: "HSK 7–9" },
 };
+
+const LESSON_TYPE_LABEL: Record<string, { label: string; icon: React.ComponentType<{ className?: string }> }> = {
+  speaking: { label: "Phát âm & Nói", icon: Mic },
+  vocabulary: { label: "Từ vựng & Hội thoại", icon: Layers },
+  grammar: { label: "Ngữ pháp", icon: BookOpen },
+  reading: { label: "Đọc hiểu", icon: BookOpen },
+  writing: { label: "Viết & Dịch", icon: PenTool },
+  listening: { label: "Luyện nghe", icon: Headphones },
+  unit_assessment: { label: "Kiểm tra Chặng", icon: Trophy },
+};
+
+const GITHUB_CURRICULUM_SOURCES = [
+  {
+    name: "HSK Standard Course (1–4) Syllabus",
+    repo: "joelypoley/hsk_standard_course_vocab",
+    note: "Cấu trúc chủ đề từng bài từ Chào hỏi, Gia đình, Mua sắm, Du lịch đến Công sở & Xã hội.",
+  },
+  {
+    name: "HSK 3.0 Official 9-Band & Grammar",
+    repo: "krmanik/HSK-3.0",
+    note: "Hệ thống 9 cấp HSK 3.0, danh sách điểm ngữ pháp chuẩn và yêu cầu viết chữ Hán.",
+  },
+  {
+    name: "Complete HSK 2.0 & 3.0 Vocabulary",
+    repo: "drkameleon/complete-hsk-vocabulary",
+    note: "Kho 12.200+ từ vựng đối chiếu HSK 2.0 & 3.0 kèm Pinyin, từ loại và nghĩa chuẩn.",
+  },
+  {
+    name: "MakeMeAHanzi & Chinese Grammar Wiki",
+    repo: "skishore/makemeahanzi",
+    note: "Dữ liệu số nét, bộ thủ, mẹo nhớ chữ Hán và quy tắc cấu trúc ngữ pháp cốt lõi.",
+  },
+];
 
 export default function LearningRoadmapPage() {
   const { activeLanguage, isLoadingAuth } = useApp();
@@ -146,12 +184,12 @@ export default function LearningRoadmapPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Optional Collapsible Study Planner (closed by default so lessons appear immediately!)
   const [showPlanner, setShowPlanner] = useState<boolean>(false);
+  const [showSources, setShowSources] = useState<boolean>(false);
   const [targetGoalId, setTargetGoalId] = useState<string>("HSK2-4");
   const [dailyMinutes, setDailyMinutes] = useState<number>(45);
   const [unlockingCode, setUnlockingCode] = useState<string | null>(null);
-  const [unlockToast, setUnlockToast] = useState<string | null>(null);
+  const [modeToast, setModeToast] = useState<string | null>(null);
 
   const loadRoadmapData = useCallback(async () => {
     if (isLoadingAuth) return;
@@ -174,13 +212,27 @@ export default function LearningRoadmapPage() {
 
   const handleUnlockLevel = async (levelCode: string) => {
     setUnlockingCode(levelCode);
-    setUnlockToast(null);
+    setModeToast(null);
     try {
       const res = await apiClient.unlockRoadmapLevel({
         language_code: activeLanguage,
         level_code: levelCode,
       });
-      setUnlockToast(res.message_vi);
+      setModeToast(res.message_vi);
+      await loadRoadmapData();
+    } finally {
+      setUnlockingCode(null);
+    }
+  };
+
+  const handleLockSequential = async () => {
+    setUnlockingCode("LOCK");
+    setModeToast(null);
+    try {
+      const res = await apiClient.lockSequentialRoadmap({
+        language_code: activeLanguage,
+      });
+      setModeToast(res.message_vi);
       await loadRoadmapData();
     } finally {
       setUnlockingCode(null);
@@ -208,8 +260,8 @@ export default function LearningRoadmapPage() {
   if (loading || isLoadingAuth) {
     return (
       <div className="space-y-4 animate-pulse">
-        <div className="h-24 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800" />
-        <div className="h-80 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800" />
+        <div className="h-36 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800" />
+        <div className="h-96 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800" />
       </div>
     );
   }
@@ -223,8 +275,20 @@ export default function LearningRoadmapPage() {
     );
   }
 
+  const plan = roadmap.today_plan;
+  const primaryLessonId = plan?.primary_lesson?.lesson_id;
+
   const totalLessons = roadmap.levels.reduce(
     (acc, lv) => acc + lv.courses.reduce((cAcc, c) => cAcc + c.lessons.length, 0),
+    0
+  );
+  const completedLessons = roadmap.levels.reduce(
+    (acc, lv) =>
+      acc +
+      lv.courses.reduce(
+        (cAcc, c) => cAcc + c.lessons.filter((l) => l.status === "completed").length,
+        0
+      ),
     0
   );
   const lockedLessons = roadmap.levels.reduce(
@@ -236,13 +300,59 @@ export default function LearningRoadmapPage() {
       ),
     0
   );
+  const totalCheckpoints = roadmap.levels.reduce(
+    (acc, lv) =>
+      acc +
+      lv.courses.reduce(
+        (cAcc, c) => cAcc + c.lessons.filter((l) => l.is_gatekeeper).length,
+        0
+      ),
+    0
+  );
+  const passedCheckpoints = roadmap.levels.reduce(
+    (acc, lv) =>
+      acc +
+      lv.courses.reduce(
+        (cAcc, c) =>
+          cAcc +
+          c.lessons.filter((l) => l.is_gatekeeper && l.status === "completed").length,
+        0
+      ),
+    0
+  );
+
+  // Build global unit number map across ALL levels so stage filters keep true Chặng numbers
+  const globalUnitNoByCourseId: Record<string, number> = {};
+  let unitCounter = 0;
+  roadmap.levels.forEach((lv) => {
+    lv.courses.forEach((c) => {
+      unitCounter += 1;
+      globalUnitNoByCourseId[c.id] = unitCounter;
+    });
+  });
 
   const visibleLevels =
     selectedStage === "ALL"
       ? roadmap.levels
       : roadmap.levels.filter((lv) => lv.code === selectedStage);
 
-  const renderLessonStatusBadge = (lesson: RoadmapLessonNode) => {
+  const overallPct =
+    totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
+
+  const renderLessonStatusPill = (lesson: RoadmapLessonNode, isTodayTarget: boolean) => {
+    if (isTodayTarget) {
+      return (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold text-white",
+            lesson.is_gatekeeper ? "bg-amber-600" : "bg-[#0F766E]"
+          )}
+        >
+          <Play className="h-2.5 w-2.5 fill-current" />
+          Hôm nay
+        </span>
+      );
+    }
     switch (lesson.status) {
       case "completed":
         return (
@@ -263,14 +373,14 @@ export default function LearningRoadmapPage() {
         return (
           <span className="inline-flex items-center gap-1 rounded bg-teal-50 dark:bg-teal-950/40 border border-teal-600/25 px-2 py-0.5 text-[10px] font-bold text-[#0F766E] dark:text-teal-300">
             <Unlock className="h-3 w-3" />
-            Sẵn sàng học
+            Sẵn sàng
           </span>
         );
       default:
         return (
           <span className="inline-flex items-center gap-1 rounded bg-stone-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-stone-500 dark:text-slate-400">
             <Lock className="h-3 w-3" />
-            Đang khóa
+            Chờ mở
           </span>
         );
     }
@@ -278,97 +388,196 @@ export default function LearningRoadmapPage() {
 
   return (
     <div className="space-y-5 pb-12">
-      {/* Compact Header & Direct Actions */}
-      <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-none space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-              {roadmap.language_code === "zh"
-                ? `Lộ trình bài học Tiếng Trung (${totalLessons} bài từ Pinyin → HSK 9)`
-                : `Lộ trình bài học Tiếng Anh (${totalLessons} bài CEFR A1 → C2)`}
-            </h1>
-            <p className="text-xs sm:text-sm text-stone-500 dark:text-slate-400 mt-0.5">
-              Chọn bất kỳ chặng nào bên dưới để học lý thuyết ngắn gọn, nghe từ vựng và làm bài tập củng cố.
-            </p>
+      {/* HERO: Today's Guided Spotlight + Overall Progress & Cadence Controls */}
+      <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-none">
+        <div className="h-1.5 w-full bg-[#0F766E]" />
+        <div className="p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#0F766E] dark:text-teal-400">
+                <span className="rounded bg-teal-50 dark:bg-teal-950/50 border border-teal-600/25 px-2 py-0.5">
+                  Chu kỳ: 3 Bài học → 1 Kiểm tra Chặng
+                </span>
+                <span className="text-stone-500 dark:text-slate-400 font-semibold">
+                  {completedLessons}/{totalLessons} bài ({overallPct}%) •{" "}
+                  {passedCheckpoints}/{totalCheckpoints} bài kiểm tra chặng
+                </span>
+              </div>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
+                {roadmap.language_code === "zh"
+                  ? `Lộ trình Tiếng Trung Chuẩn HSK (${unitCounter} Chặng • ${totalLessons} Bài)`
+                  : `Lộ trình Tiếng Anh CEFR A1 → C2 (${totalLessons} Bài)`}
+              </h1>
+              <p className="text-xs sm:text-sm text-stone-500 dark:text-slate-400 max-w-3xl">
+                {roadmap.language_code === "zh"
+                  ? "Thiết kế theo Giáo trình Chuẩn HSK (Standard Course 1–4) & HSK 3.0 Official Syllabus: cứ học xong 3 bài chuyên đề sẽ mở 1 Bài Kiểm Tra Tổng Hợp Chặng (>= 80% để nhận huy hiệu & sang chặng mới)."
+                  : "Học từng bước theo lộ trình tuần tự kèm bài kiểm tra tổng hợp cuối mỗi chặng để giữ động lực rõ ràng."}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {lockedLessons > 0 ? (
+                <button
+                  type="button"
+                  disabled={unlockingCode !== null}
+                  onClick={() => void handleUnlockLevel("ALL")}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 hover:border-[#0F766E] px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition"
+                >
+                  <Unlock className="h-3.5 w-3.5 text-amber-600" />
+                  <span>
+                    {unlockingCode === "ALL" ? "Đang mở..." : "Mở khóa học tự do"}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={unlockingCode !== null}
+                  onClick={() => void handleLockSequential()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/50 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 transition"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>
+                    {unlockingCode === "LOCK"
+                      ? "Đang bật..."
+                      : "Bật khóa tuần tự theo kiểm tra"}
+                  </span>
+                </button>
+              )}
+
+              {plan?.primary_lesson && (
+                <Link
+                  href={`/lesson?id=${plan.primary_lesson.lesson_id}`}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-4 py-2 text-xs font-bold text-white transition"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>
+                    {plan.primary_lesson.is_gatekeeper
+                      ? `Thi ${plan.primary_lesson.short_label}`
+                      : `Học tiếp: ${plan.primary_lesson.short_label}`}
+                  </span>
+                </Link>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {lockedLessons > 0 && (
-              <button
-                type="button"
-                disabled={unlockingCode === "ALL"}
-                onClick={() => void handleUnlockLevel("ALL")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 px-3.5 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 transition"
-              >
-                <Unlock className="h-3.5 w-3.5" />
-                {unlockingCode === "ALL"
-                  ? "Đang mở khóa..."
-                  : "Mở khóa học tự do tất cả bài"}
-              </button>
-            )}
-            <Link
-              href="/vocabulary?tab=flashcard"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-3.5 py-2 text-xs font-bold text-white transition"
-            >
-              <Layers className="h-3.5 w-3.5" />
-              Flashcard 20 từ ngẫu nhiên
-            </Link>
-          </div>
-        </div>
+          {/* Today's Lesson + Next Checkpoint Live Strip */}
+          {plan?.primary_lesson && (
+            <div className="rounded-xl border border-teal-600/25 bg-[#FAF9F5] dark:bg-slate-950/70 p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div
+                  className={cn(
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white",
+                    plan.primary_lesson.is_gatekeeper ? "bg-amber-600" : "bg-[#0F766E]"
+                  )}
+                >
+                  {plan.primary_lesson.is_gatekeeper ? (
+                    <Trophy className="h-4 w-4" />
+                  ) : (
+                    <Play className="h-4 w-4 fill-current" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+                    <span className="text-[#0F766E] dark:text-teal-400 uppercase tracking-wider">
+                      Bài học hôm nay • Chặng {plan.current_unit_number}/{plan.total_units}
+                    </span>
+                    {plan.next_checkpoint && (
+                      <span className="rounded bg-amber-100 dark:bg-amber-950/50 border border-amber-400/40 px-1.5 py-0.5 text-amber-800 dark:text-amber-300">
+                        {plan.next_checkpoint.is_ready
+                          ? `Đến mốc Kiểm tra Chặng ${plan.next_checkpoint.checkpoint_number}!`
+                          : `Còn ${plan.next_checkpoint.lessons_remaining} bài nữa → Kiểm tra Chặng ${plan.next_checkpoint.checkpoint_number}`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                    {plan.primary_lesson.title}
+                  </div>
+                </div>
+              </div>
 
-        {/* Simple Stage Filter Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-200/80 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => setSelectedStage("ALL")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-              selectedStage === "ALL"
-                ? "bg-[#0F766E] text-white border-[#0F766E]"
-                : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
-            }`}
-          >
-            Tất cả chặng ({roadmap.levels.length})
-          </button>
-          {roadmap.levels.map((lv) => (
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs font-semibold text-stone-500 dark:text-slate-400">
+                  {plan.primary_lesson.estimated_minutes}p • +{plan.primary_lesson.xp_reward} XP
+                </span>
+                <Link
+                  href={`/lesson?id=${plan.primary_lesson.lesson_id}`}
+                  className="inline-flex items-center gap-1 rounded-md bg-[#0F766E] hover:bg-teal-800 px-3.5 py-1.5 text-xs font-bold text-white transition"
+                >
+                  <span>Vào học ngay</span>
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {/* Stage Filter Tabs with Live Completion % */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-200/80 dark:border-slate-800">
             <button
-              key={lv.code}
               type="button"
-              onClick={() => setSelectedStage(lv.code)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                selectedStage === lv.code
+              onClick={() => setSelectedStage("ALL")}
+              className={cn(
+                "px-3 py-1.5 rounded-md text-xs font-semibold border transition",
+                selectedStage === "ALL"
                   ? "bg-[#0F766E] text-white border-[#0F766E]"
                   : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
-              }`}
+              )}
             >
-              {lv.code}
+              Tất cả ({roadmap.levels.length} giai đoạn)
             </button>
-          ))}
-        </div>
-
-        {unlockToast && (
-          <div className="rounded-lg border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-            <span>{unlockToast}</span>
+            {roadmap.levels.map((lv) => (
+              <button
+                key={lv.code}
+                type="button"
+                onClick={() => setSelectedStage(lv.code)}
+                className={cn(
+                  "px-3 py-1.5 rounded-md text-xs font-semibold border transition inline-flex items-center gap-1.5",
+                  selectedStage === lv.code
+                    ? "bg-[#0F766E] text-white border-[#0F766E]"
+                    : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
+                )}
+              >
+                <span>{lv.code}</span>
+                {lv.completion_percent > 0 && (
+                  <span
+                    className={cn(
+                      "text-[10px] font-bold px-1 rounded",
+                      selectedStage === lv.code
+                        ? "bg-white/20 text-white"
+                        : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
+                    )}
+                  >
+                    {Math.round(lv.completion_percent)}%
+                  </span>
+                )}
+              </button>
+            ))}
           </div>
-        )}
-      </div>
 
-      {/* ACTUAL LESSONS FIRST — Immediately visible without scrolling! */}
-      <div className="space-y-5">
+          {modeToast && (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+              <span>{modeToast}</span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* VISUAL MILESTONE ROADMAP BY STAGE & UNIT (CHẶNG) */}
+      <div className="space-y-6">
         {visibleLevels.map((level) => {
           const prac = LEVEL_TO_PRACTICE[level.code];
           return (
             <section
               key={level.id}
-              className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-none"
+              className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-5 shadow-none"
             >
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200/80 dark:border-slate-800 pb-3">
+              {/* Stage Header */}
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-200/80 dark:border-slate-800 pb-4">
                 <div className="flex items-start gap-3">
                   <span className="rounded-md bg-[#0F766E] px-2.5 py-1 text-xs font-bold text-white shrink-0">
                     {level.code}
                   </span>
                   <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                       {level.title}
                     </h2>
                     <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
@@ -379,6 +588,16 @@ export default function LearningRoadmapPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-stone-600 dark:text-slate-300 mr-1">
+                    <div className="w-20 h-1.5 rounded bg-stone-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-[#0F766E]"
+                        style={{ width: `${level.completion_percent}%` }}
+                      />
+                    </div>
+                    <span>{Math.round(level.completion_percent)}%</span>
+                  </div>
+
                   {roadmap.language_code === "zh" && prac && (
                     <>
                       <Link
@@ -405,97 +624,240 @@ export default function LearningRoadmapPage() {
                       className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100 transition"
                     >
                       <Unlock className="h-3 w-3" />
-                      {unlockingCode === level.code ? "Đang mở..." : "Mở khóa chặng"}
+                      {unlockingCode === level.code ? "Đang mở..." : "Mở khóa giai đoạn"}
                     </button>
                   )}
                 </div>
               </div>
 
+              {/* Units (Chặng) inside this Stage */}
               {level.courses.length === 0 ? (
                 <div className="text-xs text-stone-500 dark:text-slate-400 flex items-center gap-2">
                   <GraduationCap className="w-4 h-4 text-[#0F766E]" />
                   <span>Đang cập nhật bài học cho chặng này.</span>
                 </div>
               ) : (
-                level.courses.map((course) => (
-                  <div key={course.id} className="space-y-3">
-                    <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      {course.title} ({course.completed_lessons}/{course.total_lessons} bài xong)
-                    </div>
+                <div className="space-y-5">
+                  {level.courses.map((course) => {
+                    const unitNo = globalUnitNoByCourseId[course.id] || course.order_index;
+                    const unitPct =
+                      course.total_lessons > 0
+                        ? Math.round((course.completed_lessons / course.total_lessons) * 100)
+                        : 0;
+                    const regularCount = course.lessons.filter((l) => !l.is_gatekeeper).length;
+                    const regularCompleted = course.lessons.filter(
+                      (l) => !l.is_gatekeeper && l.status === "completed"
+                    ).length;
+                    const unitFinished =
+                      course.total_lessons > 0 &&
+                      course.completed_lessons === course.total_lessons;
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {course.lessons.map((lesson) => {
-                        const isLocked = lesson.status === "locked";
-                        return (
-                          <div
-                            key={lesson.id}
-                            className={cn(
-                              "flex flex-col justify-between rounded-xl border p-4 transition",
-                              isLocked
-                                ? "border-stone-200/80 dark:border-slate-800/70 bg-stone-50/70 dark:bg-slate-950/60"
-                                : "border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/60 dark:bg-slate-950/80 hover:border-[#0F766E]"
-                            )}
-                          >
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between gap-2">
-                                {renderLessonStatusBadge(lesson)}
-                                <span className="text-[11px] text-stone-500 dark:text-slate-400">
-                                  {lesson.estimated_minutes} phút
-                                </span>
-                              </div>
-                              <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
-                                {lesson.title}
-                              </h3>
-                              <p className="text-xs text-stone-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                                {lesson.summary}
-                              </p>
-                            </div>
-
-                            <div className="mt-3 flex items-center justify-between border-t border-stone-200/80 dark:border-slate-800 pt-2.5">
-                              <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                                +{lesson.xp_reward} XP
+                    return (
+                      <div
+                        key={course.id}
+                        className="rounded-xl border border-stone-200/90 dark:border-slate-800 bg-[#FAF9F5]/65 dark:bg-slate-950/50 p-4 space-y-4"
+                      >
+                        {/* Unit Header */}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={cn(
+                                  "rounded px-2 py-0.5 text-[11px] font-bold",
+                                  unitFinished
+                                    ? "bg-emerald-600 text-white"
+                                    : "bg-slate-900 dark:bg-slate-700 text-white"
+                                )}
+                              >
+                                Chặng {unitNo}
                               </span>
-                              {isLocked ? (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleUnlockLevel(level.code)}
-                                  className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 dark:text-amber-300 hover:underline"
-                                >
-                                  <Unlock className="h-3.5 w-3.5" />
-                                  Mở khóa học ngay
-                                </button>
-                              ) : (
-                                <Link
-                                  href={`/lesson?id=${lesson.id}`}
-                                  className="inline-flex items-center gap-1 rounded-md bg-[#0F766E] hover:bg-teal-800 px-3 py-1.5 text-xs font-bold text-white transition"
-                                >
-                                  {lesson.status === "completed" ? (
-                                    <>
-                                      <BookOpen className="h-3.5 w-3.5" />
-                                      <span>Ôn lại</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Play className="h-3.5 w-3.5 fill-current" />
-                                      <span>Vào học</span>
-                                    </>
-                                  )}
-                                </Link>
-                              )}
+                              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                                {course.title.replace(/^Chặng\s+\d+(\s*\([^)]*\))?:\s*/i, "")}
+                              </h3>
+                            </div>
+                            <p className="text-xs text-stone-500 dark:text-slate-400">
+                              {course.description}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span className="text-[11px] font-semibold text-stone-600 dark:text-slate-400">
+                              {course.completed_lessons}/{course.total_lessons} bước ({unitPct}%)
+                            </span>
+                            <div className="w-20 h-1.5 rounded bg-stone-200 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className={cn(
+                                  "h-full transition-all",
+                                  unitFinished ? "bg-emerald-600" : "bg-[#0F766E]"
+                                )}
+                                style={{ width: `${unitPct}%` }}
+                              />
                             </div>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))
+                        </div>
+
+                        {/* Connected 4-Step Track: 3 Lessons -> 1 Milestone Checkpoint */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 relative">
+                          {course.lessons.map((lesson, idx) => {
+                            const isLocked = lesson.status === "locked";
+                            const isCompleted = lesson.status === "completed";
+                            const isToday = lesson.id === primaryLessonId;
+                            const isCheckpoint = lesson.is_gatekeeper;
+                            const typeInfo =
+                              LESSON_TYPE_LABEL[lesson.lesson_type] ||
+                              LESSON_TYPE_LABEL.grammar;
+                            const TypeIcon = typeInfo.icon;
+                            const remainingBeforeThisCheckpoint = Math.max(
+                              0,
+                              regularCount - regularCompleted
+                            );
+
+                            return (
+                              <div
+                                key={lesson.id}
+                                className={cn(
+                                  "flex flex-col justify-between rounded-xl border p-4 transition relative",
+                                  isCheckpoint
+                                    ? isCompleted
+                                      ? "border-emerald-500/50 bg-emerald-50/70 dark:bg-emerald-950/25"
+                                      : isToday || !isLocked
+                                      ? "border-amber-500 bg-amber-50/80 dark:bg-amber-950/30 ring-1 ring-amber-500/30"
+                                      : "border-amber-400/50 border-dashed bg-amber-50/35 dark:bg-amber-950/15"
+                                    : isToday
+                                    ? "border-[#0F766E] bg-white dark:bg-slate-900 ring-2 ring-[#0F766E]/25"
+                                    : isCompleted
+                                    ? "border-emerald-500/35 bg-white dark:bg-slate-900"
+                                    : isLocked
+                                    ? "border-stone-200/80 dark:border-slate-800/70 bg-stone-50/80 dark:bg-slate-900/40"
+                                    : "border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[#0F766E]"
+                                )}
+                              >
+                                <div className="space-y-2.5">
+                                  {/* Top Row: Step Number/Trophy + Status Pill */}
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className={cn(
+                                          "flex h-6 w-6 items-center justify-center rounded-md text-xs font-bold shrink-0",
+                                          isCompleted
+                                            ? "bg-emerald-600 text-white"
+                                            : isCheckpoint
+                                            ? isLocked
+                                              ? "bg-amber-200/80 dark:bg-amber-950 text-amber-800 dark:text-amber-300"
+                                              : "bg-amber-600 text-white"
+                                            : isToday
+                                            ? "bg-[#0F766E] text-white"
+                                            : "bg-stone-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                                        )}
+                                      >
+                                        {isCompleted ? (
+                                          <CheckCircle2 className="h-3.5 w-3.5" />
+                                        ) : isCheckpoint ? (
+                                          <Trophy className="h-3.5 w-3.5" />
+                                        ) : (
+                                          idx + 1
+                                        )}
+                                      </span>
+
+                                      <span
+                                        className={cn(
+                                          "inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider",
+                                          isCheckpoint
+                                            ? "text-amber-800 dark:text-amber-300"
+                                            : "text-stone-500 dark:text-slate-400"
+                                        )}
+                                      >
+                                        <TypeIcon className="h-3 w-3" />
+                                        {isCheckpoint
+                                          ? `Kiểm tra • >= ${lesson.passing_threshold}%`
+                                          : typeInfo.label}
+                                      </span>
+                                    </div>
+
+                                    {renderLessonStatusPill(lesson, isToday)}
+                                  </div>
+
+                                  {/* Lesson / Checkpoint Title & Summary */}
+                                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                                    {lesson.title}
+                                  </h4>
+                                  <p className="text-xs text-stone-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                                    {lesson.summary}
+                                  </p>
+
+                                  {/* Checkpoint countdown hint when locked */}
+                                  {isCheckpoint && isLocked && remainingBeforeThisCheckpoint > 0 && (
+                                    <div className="rounded-md bg-amber-100/70 dark:bg-amber-950/40 border border-amber-300/60 dark:border-amber-600/30 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+                                      Hoàn thành {remainingBeforeThisCheckpoint} bài phía trước để mở bài kiểm tra này.
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Footer: Time/XP + Action CTA */}
+                                <div className="mt-3.5 flex items-center justify-between border-t border-stone-200/80 dark:border-slate-800 pt-2.5 gap-2">
+                                  <span className="text-[11px] font-semibold text-stone-500 dark:text-slate-400">
+                                    {lesson.estimated_minutes}p •{" "}
+                                    <strong className="text-amber-700 dark:text-amber-300">
+                                      +{lesson.xp_reward} XP
+                                    </strong>
+                                  </span>
+
+                                  {isLocked ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleUnlockLevel(level.code)}
+                                      className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-500 dark:text-slate-400 hover:text-[#0F766E] transition"
+                                      title="Mở khóa học tự do giai đoạn này"
+                                    >
+                                      <Lock className="h-3 w-3" />
+                                      <span>Mở khóa</span>
+                                    </button>
+                                  ) : (
+                                    <Link
+                                      href={`/lesson?id=${lesson.id}`}
+                                      className={cn(
+                                        "inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-bold transition",
+                                        isCheckpoint && !isCompleted
+                                          ? "bg-amber-600 hover:bg-amber-700 text-white"
+                                          : isCompleted
+                                          ? "border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100"
+                                          : "bg-[#0F766E] hover:bg-teal-800 text-white"
+                                      )}
+                                    >
+                                      {isCompleted ? (
+                                        <>
+                                          <BookOpen className="h-3.5 w-3.5" />
+                                          <span>Ôn lại</span>
+                                        </>
+                                      ) : isCheckpoint ? (
+                                        <>
+                                          <ShieldCheck className="h-3.5 w-3.5" />
+                                          <span>Làm kiểm tra</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Play className="h-3.5 w-3.5 fill-current" />
+                                          <span>{isToday ? "Học ngay" : "Vào học"}</span>
+                                        </>
+                                      )}
+                                    </Link>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </section>
           );
         })}
       </div>
 
-      {/* Optional Collapsible Study Planner (Tucked cleanly at bottom) */}
+      {/* Collapsible HSK Timeline Estimator */}
       {roadmap.language_code === "zh" && (
         <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-none">
           <button
@@ -507,10 +869,10 @@ export default function LearningRoadmapPage() {
               <Target className="w-4 h-4 text-[#0F766E] dark:text-teal-400" />
               <div>
                 <div className="text-sm font-bold text-slate-900 dark:text-white">
-                  Tùy chọn: Ước tính thời gian thi đỗ mục tiêu HSK 1–6
+                  Ước tính thời gian thi đỗ mục tiêu HSK 1–6 theo quỹ thời gian hằng ngày
                 </div>
                 <div className="text-xs text-stone-500 dark:text-slate-400">
-                  Mở để xem số từ/ngày và trọng tâm ngữ pháp theo quỹ thời gian của bạn
+                  Xem số từ/ngày, trọng tâm ngữ pháp và mốc HSKK cần chuẩn bị
                 </div>
               </div>
             </div>
@@ -525,18 +887,19 @@ export default function LearningRoadmapPage() {
             <div className="px-5 pb-5 pt-2 border-t border-stone-200 dark:border-slate-800 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
-                  {HSK_GOAL_PLANS.map((plan) => (
+                  {HSK_GOAL_PLANS.map((planItem) => (
                     <button
-                      key={plan.id}
+                      key={planItem.id}
                       type="button"
-                      onClick={() => setTargetGoalId(plan.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
-                        targetGoalId === plan.id
+                      onClick={() => setTargetGoalId(planItem.id)}
+                      className={cn(
+                        "px-3 py-1.5 rounded-md text-xs font-bold border transition",
+                        targetGoalId === planItem.id
                           ? "bg-[#0F766E] text-white border-[#0F766E]"
                           : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300"
-                      }`}
+                      )}
                     >
-                      {plan.label}
+                      {planItem.label}
                     </button>
                   ))}
                 </div>
@@ -548,11 +911,12 @@ export default function LearningRoadmapPage() {
                       key={mins}
                       type="button"
                       onClick={() => setDailyMinutes(mins)}
-                      className={`px-2.5 py-1 rounded-md font-bold border ${
+                      className={cn(
+                        "px-2.5 py-1 rounded-md font-bold border",
                         dailyMinutes === mins
                           ? "bg-[#0F766E] text-white border-[#0F766E]"
                           : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
-                      }`}
+                      )}
                     >
                       {mins}p/ngày
                     </button>
@@ -564,9 +928,12 @@ export default function LearningRoadmapPage() {
                 <div className="rounded-lg bg-[#FAF9F5] dark:bg-slate-950 border border-stone-200 dark:border-slate-800 p-3.5">
                   <div className="text-stone-500">Mục tiêu {selectedPlan.label}</div>
                   <div className="text-lg font-bold text-[#0F766E] dark:text-teal-400 mt-0.5">
-                    {selectedPlan.vocabTarget.toLocaleString()} từ • {selectedPlan.hanziTarget.toLocaleString()} chữ Hán
+                    {selectedPlan.vocabTarget.toLocaleString()} từ •{" "}
+                    {selectedPlan.hanziTarget.toLocaleString()} chữ Hán
                   </div>
-                  <div className="text-[11px] text-stone-500 mt-1">{selectedPlan.passingRuleVi}</div>
+                  <div className="text-[11px] text-stone-500 mt-1">
+                    {selectedPlan.passingRuleVi}
+                  </div>
                 </div>
                 <div className="rounded-lg bg-[#FAF9F5] dark:bg-slate-950 border border-stone-200 dark:border-slate-800 p-3.5">
                   <div className="text-stone-500 flex items-center gap-1">
@@ -581,7 +948,9 @@ export default function LearningRoadmapPage() {
                   </div>
                 </div>
                 <div className="rounded-lg bg-[#FAF9F5] dark:bg-slate-950 border border-stone-200 dark:border-slate-800 p-3.5 space-y-1">
-                  <div className="font-bold text-slate-900 dark:text-white">Trọng tâm ngữ pháp:</div>
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    Trọng tâm ngữ pháp:
+                  </div>
                   <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-stone-600 dark:text-slate-300">
                     {selectedPlan.coreGrammarVi.map((g, i) => (
                       <li key={i}>{g}</li>
@@ -593,26 +962,75 @@ export default function LearningRoadmapPage() {
               <div className="flex flex-wrap gap-2">
                 <Link
                   href={`/vocabulary?tab=flashcard&level=${selectedPlan.practiceLevel}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-3.5 py-2 text-xs font-bold text-white"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-3.5 py-2 text-xs font-bold text-white"
                 >
                   <Layers className="w-3.5 h-3.5" />
                   Ôn Flashcard 20 từ {selectedPlan.label}
                 </Link>
                 <Link
                   href="/speaking"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-slate-700 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200"
                 >
                   <Mic className="w-3.5 h-3.5 text-[#0F766E]" />
                   Luyện nói HSKK
                 </Link>
                 <Link
                   href="/exams"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-slate-700 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200"
                 >
                   <FileCheck className="w-3.5 h-3.5 text-[#0F766E]" />
                   Làm đề thi thử
                 </Link>
               </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Collapsible Open-Source GitHub Curriculum & Dataset References */}
+      {roadmap.language_code === "zh" && (
+        <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-none">
+          <button
+            type="button"
+            onClick={() => setShowSources((v) => !v)}
+            className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-stone-50 dark:hover:bg-slate-800/50 transition"
+          >
+            <div className="flex items-center gap-2.5">
+              <GitBranch className="w-4 h-4 text-[#0F766E] dark:text-teal-400" />
+              <div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white">
+                  Nguồn giáo trình & Kho dữ liệu Tiếng Trung chuẩn hóa (GitHub Open Resources)
+                </div>
+                <div className="text-xs text-stone-500 dark:text-slate-400">
+                  Hệ thống bài học đối chiếu theo HSK Standard Course, HSK 3.0 Official & MakeMeAHanzi
+                </div>
+              </div>
+            </div>
+            {showSources ? (
+              <ChevronUp className="w-4 h-4 text-stone-500" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-stone-500" />
+            )}
+          </button>
+
+          {showSources && (
+            <div className="px-5 pb-5 pt-3 border-t border-stone-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-3">
+              {GITHUB_CURRICULUM_SOURCES.map((src) => (
+                <div
+                  key={src.repo}
+                  className="rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-slate-950 p-3.5 space-y-1"
+                >
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">
+                    {src.name}
+                  </div>
+                  <div className="text-[11px] font-mono text-[#0F766E] dark:text-teal-400">
+                    github.com/{src.repo}
+                  </div>
+                  <p className="text-[11px] text-stone-600 dark:text-slate-400 leading-relaxed">
+                    {src.note}
+                  </p>
+                </div>
+              ))}
             </div>
           )}
         </section>

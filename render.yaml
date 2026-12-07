@@ -1,24 +1,29 @@
 services:
   - type: web
-    name: linguaai
+    name: lingua-ai
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: free
     healthCheckPath: /api/v1/health
     envVars:
       - key: PORT
-        value: "7860"
+        value: "10000"
       - key: APP_ENV
         value: "production"
       - key: DEBUG
         value: "false"
       - key: LINGUAAI_CLOUD
         value: "1"
+      - key: AUTO_FALLBACK_SQLITE
+        value: "true"
+      # Optional: Paste Neon / Supabase / Render PostgreSQL URL to persist data across restarts.
+      # Leave empty to boot immediately with built-in SQLite + full 48-lesson HSK roadmap & 12,400+ words.
       - key: DATABASE_URL
-        sync: false
+        value: ""
       - key: JWT_SECRET_KEY
         generateValue: true
+      # Optional: Paste Gemini API Key for live LLM responses (works offline with built-in adaptive engine if empty).
       - key: GEMINI_API_KEY
-        sync: false
+        value: ""
       - key: DISABLE_DEMO_AUTO_LOGIN
         value: "false"

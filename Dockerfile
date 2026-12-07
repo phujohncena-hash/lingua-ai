@@ -1,9 +1,8 @@
 # ==============================================================================
-# LinguaAI Unified Cloud Dockerfile (Hugging Face Spaces / Render / Northflank)
+# LinguaAI Unified Production Dockerfile (Render / Cloud Single-Container)
 # - Stage 1: Builds Next.js 14 static export (SAME_ORIGIN API + WS + Mobile PWA)
 # - Stage 2: Runs FastAPI + Uvicorn serving API, WebSockets, /api/tts & Web UI
-#   on a single port (default 7860 for Hugging Face Spaces, auto-respects $PORT)
-# - Runs as non-root UID 1000 (required by Hugging Face Spaces security policy)
+#   on a single port (auto-respects Render's $PORT, default 10000)
 # ==============================================================================
 
 FROM node:20-slim AS web-builder
@@ -31,14 +30,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     LINGUAAI_CLOUD=1 \
     LINGUAAI_WEB_DIST=/app/web_dist \
     LOCAL_SQLITE_URL=sqlite+aiosqlite:////app/data/linguaai.db \
-    PORT=7860
+    PORT=10000
 
 WORKDIR /app
 
-# Create non-root user (UID 1000 required by Hugging Face Spaces)
+# Create non-root runtime user
 RUN useradd -m -u 1000 user
 
-# Install production Python backend dependencies (including asyncpg for Neon PostgreSQL)
+# Install production Python backend dependencies (including asyncpg for PostgreSQL/Neon)
 RUN pip install --no-cache-dir \
     "fastapi>=0.115.0" \
     "uvicorn[standard]>=0.30.0" \
@@ -53,7 +52,7 @@ RUN pip install --no-cache-dir \
     "python-multipart>=0.0.12" \
     "httpx>=0.27.2"
 
-# Copy backend code (includes gzip-compressed 12,407-word HSK 1-9 & Chengyu/BCT dataset) and exported static frontend
+# Copy backend code (includes gzip-compressed 12,400+ HSK 1-9 dataset) and static frontend
 COPY --chown=user:user apps/api/app /app/app
 COPY --from=web-builder --chown=user:user /web/out /app/web_dist
 
@@ -61,6 +60,6 @@ RUN mkdir -p /app/data && chown -R user:user /app
 
 USER user
 
-EXPOSE 7860
+EXPOSE 10000
 
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860} --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000} --proxy-headers --forwarded-allow-ips='*'"]

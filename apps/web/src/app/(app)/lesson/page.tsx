@@ -7,9 +7,9 @@ export default function StaticLessonPage() {
   return (
     <Suspense
       fallback={
-        <div className="space-y-6 animate-pulse">
-          <div className="h-28 rounded-2xl bg-slate-900/80 border border-slate-800" />
-          <div className="h-96 rounded-2xl bg-slate-900/80 border border-slate-800" />
+        <div className="space-y-5 animate-pulse">
+          <div className="h-32 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800" />
+          <div className="h-80 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800" />
         </div>
       }
     >

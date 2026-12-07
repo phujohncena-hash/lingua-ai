@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { useApp } from "@/context/app-context";
 
 const BOTTOM_NAV_ITEMS = [
-  { label: "Trang chủ", href: "/", icon: Home },
+  { label: "Hôm nay", href: "/", icon: Home },
   { label: "Lộ trình", href: "/roadmap", icon: Compass },
   { label: "Từ vựng", href: "/vocabulary", icon: BrainCircuit },
   { label: "Luyện đề", href: "/exams", icon: GraduationCap },
@@ -30,8 +30,8 @@ const BOTTOM_NAV_ITEMS = [
 ];
 
 const ALL_NAV_ITEMS = [
-  { label: "Trang chủ", href: "/", icon: Home },
-  { label: "Lộ trình bài học", href: "/roadmap", icon: Compass },
+  { label: "Hôm nay", href: "/", icon: Home },
+  { label: "Lộ trình & Kiểm tra Chặng", href: "/roadmap", icon: Compass },
   { label: "Ôn từ & Flashcard 20 từ", href: "/vocabulary", icon: BrainCircuit },
   { label: "Luyện đề thi thử", href: "/exams", icon: GraduationCap },
   { label: "Luyện nghe", href: "/listening", icon: Headphones },

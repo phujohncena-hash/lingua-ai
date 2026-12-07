@@ -16,6 +16,7 @@ import {
   ReadingPassageItem,
   RecordVocabPracticeResponse,
   RoadmapData,
+  TodayStudyPlan,
   SubmitFSRSReviewResponse,
   SubmitLessonExerciseResponse,
   SubmitListeningExerciseResponse,
@@ -194,11 +195,25 @@ export const apiClient = {
     return apiFetch<RoadmapData>(`/roadmap${query}`);
   },
 
+  async getTodayStudyPlan(lang?: LanguageCode): Promise<TodayStudyPlan | null> {
+    const query = lang ? `?lang=${lang}` : "";
+    return apiFetch<TodayStudyPlan | null>(`/roadmap/today-plan${query}`);
+  },
+
   async unlockRoadmapLevel(payload: {
     language_code: LanguageCode;
     level_code: string;
   }): Promise<{ unlocked_count: number; level_code: string; message_vi: string }> {
     return apiFetch("/roadmap/unlock-level", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async lockSequentialRoadmap(payload: {
+    language_code: LanguageCode;
+  }): Promise<{ locked_count: number; message_vi: string }> {
+    return apiFetch("/roadmap/lock-sequential", {
       method: "POST",
       body: JSON.stringify(payload),
     });

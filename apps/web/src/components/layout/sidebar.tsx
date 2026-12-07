@@ -20,12 +20,12 @@ import { useApp } from "@/context/app-context";
 
 const NAV_ITEMS = [
   {
-    label: "Trang chủ",
+    label: "Hôm nay",
     href: "/",
     icon: Home,
   },
   {
-    label: "Lộ trình bài học",
+    label: "Lộ trình & Kiểm tra",
     href: "/roadmap",
     icon: Compass,
   },
