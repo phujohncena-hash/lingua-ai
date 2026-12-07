@@ -3,7 +3,7 @@ import math
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -70,6 +70,14 @@ HSK2_LEVEL_META = [
     ("HSK2-4", "HSK 2.0 Cấp 4"),
     ("HSK2-5", "HSK 2.0 Cấp 5"),
     ("HSK2-6", "HSK 2.0 Cấp 6"),
+]
+
+THEMATIC_PACK_META = [
+    ("chengyu", "Thành ngữ 4 chữ (成语)"),
+    ("bct_business", "Thương mại & Công nghệ (BCT)"),
+    ("daily_spoken", "Khẩu ngữ & Đời sống"),
+    ("travel_cuisine", "Du lịch & Ẩm thực"),
+    ("measure_words", "Lượng từ cốt lõi (量词)"),
 ]
 
 
@@ -319,6 +327,7 @@ async def get_vocabulary_catalog(
     system: str = "hsk3",
     level: str = "ALL",
     search: str = "",
+    pack: str = "ALL",
     only_in_fsrs: bool = False,
     page: int = 1,
     page_size: int = 36,
@@ -413,7 +422,47 @@ async def get_vocabulary_catalog(
         for code, lbl in HSK2_LEVEL_META
     ]
 
+    thematic_pack_stats: list[HSKLevelStat] = []
+    if language_code == "zh":
+        pack_rows = (
+            await db.execute(
+                select(Vocabulary.id, Vocabulary.metadata_json).where(
+                    Vocabulary.language_code == "zh",
+                    cast(Vocabulary.metadata_json, String).ilike('%"pack"%'),
+                )
+            )
+        ).all()
+        pack_totals: dict[str, int] = {}
+        pack_enrolled: dict[str, int] = {}
+        pack_mastered: dict[str, int] = {}
+        uv_reps_by_vocab = {vid: (reps, stab) for vid, _uv_id, _st, stab, reps, _l3, _h2 in uv_rows}
+        for vid, mjson in pack_rows:
+            pcode = (mjson or {}).get("pack")
+            if not pcode:
+                continue
+            pack_totals[pcode] = pack_totals.get(pcode, 0) + 1
+            if vid in uv_by_vocab:
+                pack_enrolled[pcode] = pack_enrolled.get(pcode, 0) + 1
+                reps_v, stab_v = uv_reps_by_vocab.get(vid, (0, 0.0))
+                if reps_v >= 1 and stab_v >= 3.0:
+                    pack_mastered[pcode] = pack_mastered.get(pcode, 0) + 1
+        thematic_pack_stats = [
+            HSKLevelStat(
+                level_code=code,
+                label_vi=lbl,
+                total_words=pack_totals.get(code, 0),
+                enrolled_in_fsrs=pack_enrolled.get(code, 0),
+                mastered_count=pack_mastered.get(code, 0),
+            )
+            for code, lbl in THEMATIC_PACK_META
+            if pack_totals.get(code, 0) > 0
+        ]
+
     conditions = [Vocabulary.language_code == language_code]
+    if pack and pack != "ALL" and language_code == "zh":
+        conditions.append(
+            cast(Vocabulary.metadata_json, String).ilike(f'%"pack"%"{pack}"%')
+        )
     if level and level != "ALL":
         if system == "hsk2" or level.startswith("HSK2-"):
             conditions.append(Vocabulary.hsk2_level_tag == level)
@@ -454,6 +503,7 @@ async def get_vocabulary_catalog(
                 total_pages=1,
                 hsk3_level_stats=hsk3_stats,
                 hsk2_level_stats=hsk2_stats,
+                thematic_pack_stats=thematic_pack_stats,
                 items=[],
             )
         conditions.append(Vocabulary.id.in_(list(uv_by_vocab.keys())))
@@ -514,6 +564,7 @@ async def get_vocabulary_catalog(
         total_pages=total_pages,
         hsk3_level_stats=hsk3_stats,
         hsk2_level_stats=hsk2_stats,
+        thematic_pack_stats=thematic_pack_stats,
         items=items,
     )
 
@@ -551,7 +602,14 @@ async def enroll_vocabulary_batch(
     else:
         conditions = [Vocabulary.language_code == payload.language_code]
         if payload.level and payload.level != "ALL":
-            if payload.system == "hsk2" or payload.level.startswith("HSK2-"):
+            if payload.level.startswith("PACK:"):
+                pack_name = payload.level.split(":", 1)[1]
+                conditions.append(
+                    cast(Vocabulary.metadata_json, String).ilike(
+                        f'%"pack"%"{pack_name}"%'
+                    )
+                )
+            elif payload.system == "hsk2" or payload.level.startswith("HSK2-"):
                 conditions.append(Vocabulary.hsk2_level_tag == payload.level)
             elif payload.level == "HSK3-L1":
                 conditions.append(

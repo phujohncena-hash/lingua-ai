@@ -32,6 +32,7 @@ export default function SmartListeningLabPage() {
   const [selectedTrack, setSelectedTrack] = useState<ListeningTrackItem | null>(
     null
   );
+  const [trackLevelFilter, setTrackLevelFilter] = useState<string>("ALL");
   const [loading, setLoading] = useState<boolean>(true);
 
   // Audio Playback & Sentence Loop State
@@ -57,6 +58,7 @@ export default function SmartListeningLabPage() {
   useEffect(() => {
     let mounted = true;
     setLoading(true);
+    setTrackLevelFilter("ALL");
     setDiagnosticResult(null);
     apiClient
       .getListeningTracks(activeLanguage)
@@ -144,6 +146,15 @@ export default function SmartListeningLabPage() {
     setQuizAnswers(sampleQuiz);
   };
 
+  const filteredTracks = tracks.filter((t) => {
+    if (trackLevelFilter === "ALL") return true;
+    const tag = `${t.level_code} ${t.hsk2_equivalent || ""} ${t.category}`.toUpperCase();
+    if (trackLevelFilter === "HSK1-2") return /BAND 1|BAND 2|HSK 1|HSK 2|LEVEL 1|LEVEL 2/.test(tag) && !/BAND 3|HSK 3|HSK 4/.test(tag);
+    if (trackLevelFilter === "HSK3-4") return /BAND 3|BAND 4|HSK 3|HSK 4|LEVEL 3|LEVEL 4/.test(tag);
+    if (trackLevelFilter === "HSK5-6") return /BAND 5|BAND 6|BAND 7|HSK 5|HSK 6|BCT|PODCAST|LEVEL 5|LEVEL 6/.test(tag);
+    return true;
+  });
+
   if (loading) {
     return (
       <div className="p-4 sm:p-6 space-y-4">
@@ -156,27 +167,53 @@ export default function SmartListeningLabPage() {
   return (
     <div className="max-w-7xl mx-auto space-y-5 antialiased">
       {/* 1. Header Banner - Clean, High Contrast, Warm Surface */}
-      <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-none">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/60 border border-teal-600/25 text-[#0F766E] dark:text-teal-400 text-xs font-semibold">
-            <Headphones className="w-3.5 h-3.5" />
-            <span>Luyện nghe hiểu & Nhại giọng</span>
+      <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 px-5 py-4 space-y-3.5 shadow-none">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/60 border border-teal-600/25 text-[#0F766E] dark:text-teal-400 text-xs font-semibold">
+              <Headphones className="w-3.5 h-3.5" />
+              <span>Luyện nghe hiểu &amp; Nhại giọng ({tracks.length} bài nghe)</span>
+            </div>
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
+              {activeLanguage === "zh"
+                ? "Luyện nghe & Chép chính tả Tiếng Trung"
+                : "Luyện nghe & Chép chính tả Tiếng Anh"}
+            </h1>
+            <p className="text-xs text-stone-500 dark:text-slate-400 max-w-2xl leading-relaxed">
+              {activeLanguage === "zh"
+                ? "Lắng nghe từng câu với giọng đọc bản xứ chuẩn Bắc Kinh, xem phiên âm Pinyin và rèn luyện kỹ năng nghe chép chính tả."
+                : "Nghe từng câu chậm rãi, kiểm tra phát âm nối âm / nuốt âm và luyện chép chính tả theo chuẩn quốc tế."}
+            </p>
           </div>
-          <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-            {activeLanguage === "zh"
-              ? "Luyện nghe & Chép chính tả Tiếng Trung"
-              : "Luyện nghe & Chép chính tả Tiếng Anh"}
-          </h1>
-          <p className="text-xs text-stone-500 dark:text-slate-400 max-w-2xl leading-relaxed">
-            {activeLanguage === "zh"
-              ? "Lắng nghe từng câu với giọng đọc bản xứ chuẩn Bắc Kinh, xem phiên âm Pinyin và rèn luyện kỹ năng nghe chép chính tả."
-              : "Nghe từng câu chậm rãi, kiểm tra phát âm nối âm / nuốt âm và luyện chép chính tả theo chuẩn quốc tế."}
-          </p>
+
+          {activeLanguage === "zh" && tracks.length > 3 && (
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {[
+                { id: "ALL", label: `Tất cả (${tracks.length})` },
+                { id: "HSK1-2", label: "HSK 1–2" },
+                { id: "HSK3-4", label: "HSK 3–4" },
+                { id: "HSK5-6", label: "HSK 5–6 / BCT" },
+              ].map((flt) => (
+                <button
+                  key={flt.id}
+                  type="button"
+                  onClick={() => setTrackLevelFilter(flt.id)}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-semibold border transition ${
+                    trackLevelFilter === flt.id
+                      ? "bg-[#0F766E] text-white border-[#0F766E]"
+                      : "bg-stone-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-stone-300"
+                  }`}
+                >
+                  {flt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Track Selector Buttons */}
-        <div className="flex flex-wrap gap-2 shrink-0">
-          {tracks.map((track) => (
+        {/* Track Selector Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2 pt-2 border-t border-stone-200/80 dark:border-slate-800 max-h-48 overflow-y-auto pr-1">
+          {filteredTracks.map((track, idx) => (
             <button
               key={track.track_id}
               type="button"
@@ -187,14 +224,17 @@ export default function SmartListeningLabPage() {
                 setQuizAnswers({});
                 setDiagnosticResult(null);
               }}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition border ${
+              className={`px-3 py-2 rounded-lg text-left text-xs font-semibold transition border ${
                 selectedTrack?.track_id === track.track_id
                   ? "bg-[#0F766E] text-white border-[#0F766E] shadow-none"
-                  : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-stone-300"
+                  : "bg-[#FAF9F5]/70 dark:bg-slate-950/60 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
               }`}
             >
-              <div>{track.level_code}</div>
-              <div className="text-[11px] opacity-80 truncate max-w-[180px]">
+              <div className="flex items-center justify-between gap-1 text-[10px] opacity-85">
+                <span className="truncate">#{idx + 1} • {track.level_code}</span>
+                <span className="shrink-0">{track.sentences.length} câu</span>
+              </div>
+              <div className="text-xs font-bold truncate mt-0.5">
                 {track.title}
               </div>
             </button>

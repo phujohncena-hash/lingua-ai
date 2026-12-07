@@ -53,7 +53,7 @@ RUN pip install --no-cache-dir \
     "python-multipart>=0.0.12" \
     "httpx>=0.27.2"
 
-# Copy backend code (includes 12,275-word HSK 1-9 dataset) and exported static frontend
+# Copy backend code (includes gzip-compressed 12,407-word HSK 1-9 & Chengyu/BCT dataset) and exported static frontend
 COPY --chown=user:user apps/api/app /app/app
 COPY --from=web-builder --chown=user:user /web/out /app/web_dist
 

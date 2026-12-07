@@ -6,12 +6,12 @@ colorTo: blue
 sdk: docker
 app_port: 7860
 pinned: false
-short_description: Gia sư AI luyện nói, 12.276 từ HSK 1-9, lộ trình & luyện đề
+short_description: Gia sư AI luyện nói, 12.407 từ HSK 1-9 & Thành ngữ/BCT, 22 bài lộ trình & 12 đề thi
 ---
 
-# LinguaAI – Gia sư Tiếng Trung (HSK 1–9) & Tiếng Anh (IELTS/TOEIC)
+# LinguaAI – Gia sư Tiếng Trung (HSK 1–9, Thành ngữ, BCT) & Tiếng Anh (IELTS/TOEIC)
 
-Ứng dụng học ngoại ngữ đa thiết bị (Máy tính & Điện thoại / PWA), đóng gói gọn trong 1 Docker Container (FastAPI + WebSocket + Next.js Static Export) và lưu tiến độ vĩnh viễn trên **Neon PostgreSQL**.
+Ứng dụng học ngoại ngữ đa thiết bị (Máy tính & Điện thoại / PWA), đóng gói siêu nhẹ (~3 MB, nén gzip kho 12.407 từ vựng HSK 1–9 & chuyên đề) trong 1 Docker Container (FastAPI + WebSocket + Next.js Static Export) và lưu tiến độ vĩnh viễn trên **Neon PostgreSQL**.
 
 ## Cấu hình Secrets trong Hugging Face Space (Settings → Variables and secrets)
 - `DATABASE_URL` *(khuyên dùng)*: Chuỗi kết nối PostgreSQL từ **Neon** (`postgresql://...neon.tech/neondb?sslmode=require`).

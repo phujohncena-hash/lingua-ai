@@ -764,6 +764,7 @@ export interface VocabularyCatalogResponse {
   total_pages: number;
   hsk3_level_stats: HSKLevelStat[];
   hsk2_level_stats: HSKLevelStat[];
+  thematic_pack_stats?: HSKLevelStat[];
   items: VocabularyCatalogItem[];
 }
 

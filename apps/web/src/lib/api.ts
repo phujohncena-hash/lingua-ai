@@ -370,6 +370,7 @@ export const apiClient = {
     lang: LanguageCode;
     system?: "hsk3" | "hsk2";
     level?: string;
+    pack?: string;
     search?: string;
     only_in_fsrs?: boolean;
     page?: number;
@@ -379,6 +380,7 @@ export const apiClient = {
     qs.set("lang", params.lang);
     if (params.system) qs.set("system", params.system);
     if (params.level) qs.set("level", params.level);
+    if (params.pack && params.pack !== "ALL") qs.set("pack", params.pack);
     if (params.search) qs.set("search", params.search);
     if (params.only_in_fsrs) qs.set("only_in_fsrs", "true");
     qs.set("page", String(params.page || 1));

@@ -349,6 +349,7 @@ class VocabularyCatalogResponse(BaseModel):
     total_pages: int
     hsk3_level_stats: list[HSKLevelStat]
     hsk2_level_stats: list[HSKLevelStat]
+    thematic_pack_stats: list[HSKLevelStat] = Field(default_factory=list)
     items: list[VocabularyCatalogItem]
 
 

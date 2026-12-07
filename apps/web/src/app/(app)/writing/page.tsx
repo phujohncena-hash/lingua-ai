@@ -3,7 +3,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   PenTool,
-  Sparkles,
   CheckCircle2,
   RotateCcw,
   FileText,
@@ -11,6 +10,9 @@ import {
   Brush,
   Award,
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Search,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
 import { apiClient } from "@/lib/api";
@@ -38,12 +40,15 @@ export default function AIWritingAndHanziPage() {
     useState<SubmitWritingEvaluationResponse | null>(null);
 
   // Sentence Reordering (连词成句) State
+  const [reorderIndex, setReorderIndex] = useState<number>(0);
   const [selectedReorder, setSelectedReorder] =
     useState<SentenceReorderItem | null>(null);
   const [chosenSegments, setChosenSegments] = useState<string[]>([]);
   const [reorderChecked, setReorderChecked] = useState<boolean>(false);
 
   // Hanzi Stroke Order Interactive HTML5 Canvas State
+  const [hanziLevelFilter, setHanziLevelFilter] = useState<string>("ALL");
+  const [hanziSearch, setHanziSearch] = useState<string>("");
   const [selectedHanzi, setSelectedHanzi] =
     useState<HanziCharacterStrokeSpec | null>(null);
   const [strokesDrawn, setStrokesDrawn] = useState<number>(0);
@@ -67,11 +72,14 @@ export default function AIWritingAndHanziPage() {
           setEssayText(res.tasks[0].sample_student_draft);
         }
         if (res.sentence_reorders.length > 0) {
+          setReorderIndex(0);
           setSelectedReorder(res.sentence_reorders[0]);
           setChosenSegments([]);
           setReorderChecked(false);
         }
         if (res.hanzi_characters.length > 0) {
+          setHanziLevelFilter("ALL");
+          setHanziSearch("");
           setSelectedHanzi(res.hanzi_characters[0]);
           setStrokesDrawn(0);
         } else {
@@ -218,6 +226,57 @@ export default function AIWritingAndHanziPage() {
   const isReorderCorrect =
     selectedReorder && joinedReorder === selectedReorder.correct_sentence;
 
+  const solveCurrentReorder = (item: SentenceReorderItem): string[] => {
+    const remaining = [...item.scrambled_segments];
+    const ordered: string[] = [];
+    let cursor = item.correct_sentence.trim();
+    let safety = 0;
+    while (remaining.length > 0 && safety < 40) {
+      safety += 1;
+      const trimmed = cursor.trimStart();
+      // Match longest segment that starts the remaining target sentence
+      let bestIdx = -1;
+      let bestLen = -1;
+      for (let i = 0; i < remaining.length; i += 1) {
+        const seg = remaining[i];
+        if (trimmed.startsWith(seg) && seg.length > bestLen) {
+          bestIdx = i;
+          bestLen = seg.length;
+        }
+      }
+      if (bestIdx === -1) break;
+      const picked = remaining.splice(bestIdx, 1)[0];
+      ordered.push(picked);
+      cursor = trimmed.slice(picked.length);
+    }
+    return remaining.length === 0 ? ordered : [...ordered, ...remaining];
+  };
+
+  const handleSwitchReorder = (nextIdx: number) => {
+    if (!catalog || catalog.sentence_reorders.length === 0) return;
+    const total = catalog.sentence_reorders.length;
+    const wrapped = ((nextIdx % total) + total) % total;
+    setReorderIndex(wrapped);
+    setSelectedReorder(catalog.sentence_reorders[wrapped]);
+    setChosenSegments([]);
+    setReorderChecked(false);
+  };
+
+  const filteredHanzi = (catalog?.hanzi_characters || []).filter((ch) => {
+    if (hanziLevelFilter !== "ALL") {
+      const band = `${ch.hsk3_band} ${ch.hsk2_level}`.toUpperCase();
+      if (hanziLevelFilter === "B1" && !band.includes("BAND 1")) return false;
+      if (hanziLevelFilter === "B2" && !band.includes("BAND 2")) return false;
+      if (hanziLevelFilter === "B3" && !/BAND 3|BAND 4|HSK 3|HSK 4/.test(band)) return false;
+    }
+    if (hanziSearch.trim()) {
+      const q = hanziSearch.trim().toLowerCase();
+      const hay = `${ch.character} ${ch.pinyin} ${ch.sino_vietnamese} ${ch.meaning_vi} ${ch.radical}`.toLowerCase();
+      return hay.includes(q);
+    }
+    return true;
+  });
+
   return (
     <div className="p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
       {/* Header */}
@@ -243,6 +302,46 @@ export default function AIWritingAndHanziPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left 7 Columns: AI Essay & Paragraph Writing Grader */}
         <div className="lg:col-span-7 space-y-6">
+          {/* Task Selector Strip when multiple writing tasks exist */}
+          {catalog && catalog.tasks.length > 1 && (
+            <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-4 space-y-2.5 shadow-none">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-900 dark:text-white">
+                <span>Chọn đề luyện viết ({catalog.tasks.length} chủ đề phân cấp)</span>
+                <span className="text-[11px] font-medium text-stone-500 dark:text-slate-400">
+                  HSK 1 → HSK 6 &amp; BCT
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                {catalog.tasks.map((t, idx) => {
+                  const active = selectedTask?.task_id === t.task_id;
+                  return (
+                    <button
+                      key={t.task_id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedTask(t);
+                        setEssayText(t.sample_student_draft);
+                        setEvaluationResult(null);
+                      }}
+                      className={`text-left p-2.5 rounded-lg border transition ${
+                        active
+                          ? "bg-[#F0FDF4] dark:bg-teal-950/60 border-[#0F766E] ring-1 ring-[#0F766E]/25"
+                          : "bg-[#FAF9F5]/60 dark:bg-slate-950/60 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/50"
+                      }`}
+                    >
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400 truncate">
+                        #{idx + 1} • {t.level_code}
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1 mt-0.5">
+                        {t.title}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {selectedTask && (
             <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 shadow-none">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -406,19 +505,60 @@ export default function AIWritingAndHanziPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-[#0F172A] dark:text-white flex items-center gap-2">
                   <Shuffle className="w-4 h-4 text-[#0F766E] dark:text-teal-400 shrink-0" />
-                  <span>Sắp xếp từ thành câu chuẩn ({selectedReorder.level_code})</span>
+                  <span>Sắp xếp câu ({selectedReorder.level_code})</span>
                 </h3>
-                <button
-                  onClick={() => {
-                    setChosenSegments([]);
-                    setReorderChecked(false);
-                  }}
-                  className="text-xs px-2.5 py-1 rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 hover:bg-stone-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 font-medium shrink-0"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                  <span>Làm lại</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {catalog && catalog.sentence_reorders.length > 1 && (
+                    <div className="inline-flex items-center rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchReorder(reorderIndex - 1)}
+                        className="p-1 text-slate-700 dark:text-slate-300 hover:text-[#0F766E] transition"
+                        title="Câu trước"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="px-2 text-[11px] font-mono font-bold text-slate-800 dark:text-slate-200">
+                        {reorderIndex + 1}/{catalog.sentence_reorders.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchReorder(reorderIndex + 1)}
+                        className="p-1 text-slate-700 dark:text-slate-300 hover:text-[#0F766E] transition"
+                        title="Câu tiếp"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChosenSegments([]);
+                      setReorderChecked(false);
+                    }}
+                    className="text-xs px-2.5 py-1 rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 hover:bg-stone-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 font-medium shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span>Làm lại</span>
+                  </button>
+                </div>
               </div>
+
+              {catalog && catalog.sentence_reorders.length > 1 && (
+                <select
+                  value={reorderIndex}
+                  onChange={(e) => handleSwitchReorder(Number(e.target.value))}
+                  aria-label="Chọn bài sắp xếp câu"
+                  className="w-full rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:border-[#0F766E] focus:outline-none"
+                >
+                  {catalog.sentence_reorders.map((sr, i) => (
+                    <option key={sr.challenge_id} value={i}>
+                      Câu {i + 1} ({sr.level_code}): {sr.translation_vi}
+                    </option>
+                  ))}
+                </select>
+              )}
 
               <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                 Nghĩa câu mục tiêu:{" "}
@@ -429,19 +569,24 @@ export default function AIWritingAndHanziPage() {
 
               {/* Available Segments */}
               <div className="flex flex-wrap gap-2">
-                {selectedReorder.scrambled_segments.map((seg) => {
-                  const used = chosenSegments.includes(seg);
+                {selectedReorder.scrambled_segments.map((seg, segIdx) => {
+                  const usedCount = chosenSegments.filter((s) => s === seg).length;
+                  const totalBefore = selectedReorder.scrambled_segments
+                    .slice(0, segIdx + 1)
+                    .filter((s) => s === seg).length;
+                  const used = usedCount >= totalBefore;
                   return (
                     <button
-                      key={seg}
+                      key={`${selectedReorder.challenge_id}_${segIdx}`}
+                      type="button"
                       disabled={used}
                       onClick={() =>
                         setChosenSegments((prev) => [...prev, seg])
                       }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-hanzi font-semibold border transition ${
                         used
                           ? "bg-slate-100 dark:bg-slate-950 text-slate-400 dark:text-slate-600 border-slate-200 dark:border-slate-800 opacity-50"
-                          : "bg-white hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-sky-600/30 text-slate-800 dark:text-white border-slate-300 dark:border-slate-700 shadow-sm"
+                          : "bg-white hover:bg-teal-50 dark:bg-slate-800 dark:hover:bg-teal-950/60 text-slate-800 dark:text-white border-slate-300 dark:border-slate-700 shadow-none"
                       }`}
                     >
                       {seg}
@@ -451,32 +596,25 @@ export default function AIWritingAndHanziPage() {
               </div>
 
               {/* Assembled Output */}
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 min-h-[52px] flex items-center justify-between gap-2.5">
-                <span className="text-sm font-bold text-sky-600 dark:text-sky-300 min-w-0 flex-1 break-words leading-relaxed">
+              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 min-h-[52px] flex items-center justify-between gap-2.5">
+                <span className="text-sm font-hanzi font-bold text-[#0F766E] dark:text-teal-300 min-w-0 flex-1 break-words leading-relaxed">
                   {joinedReorder || "Click các cụm từ phía trên theo đúng thứ tự..."}
                 </span>
                 <button
+                  type="button"
                   onClick={() =>
-                    setChosenSegments(
-                      activeLanguage === "zh"
-                        ? ["我已经", "把", "那份重要的报告", "发给经理了"]
-                        : [
-                            "Not only",
-                            "does daily vocal practice",
-                            "improve pronunciation,",
-                            "but it also builds confidence",
-                          ]
-                    )
+                    setChosenSegments(solveCurrentReorder(selectedReorder))
                   }
-                  className="text-xs px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold shrink-0 transition"
+                  className="text-xs px-2.5 py-1 rounded-md bg-stone-200 hover:bg-stone-300 dark:bg-slate-800 border border-stone-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-semibold shrink-0 transition"
                 >
                   Xếp mẫu
                 </button>
               </div>
 
               <button
+                type="button"
                 onClick={() => setReorderChecked(true)}
-                className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition shadow-none"
+                className="w-full py-2.5 px-4 rounded-lg bg-[#0F766E] hover:bg-teal-800 text-white text-xs font-bold transition shadow-none"
               >
                 Kiểm tra cấu trúc câu
               </button>
@@ -505,25 +643,70 @@ export default function AIWritingAndHanziPage() {
           {/* Hanzi Stroke Order Interactive Canvas (Chinese Mode) */}
           {catalog && catalog.hanzi_characters.length > 0 && selectedHanzi && (
             <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-5 space-y-4 shadow-none">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[#0F172A] dark:text-white flex items-center gap-2">
-                  <Brush className="w-4 h-4 text-[#0F766E] dark:text-amber-400 shrink-0" />
-                  <span>Bảng Luyện Viết Chữ Hán Đúng Thứ Tự Nét (Stroke Order)</span>
-                </h3>
-                <div className="flex flex-wrap gap-1.5">
-                  {catalog.hanzi_characters.map((ch) => (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-white flex items-center gap-2">
+                    <Brush className="w-4 h-4 text-[#0F766E] dark:text-amber-400 shrink-0" />
+                    <span>
+                      Luyện Viết Chữ Hán Đúng Bút Thuận ({catalog.hanzi_characters.length} chữ)
+                    </span>
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {[
+                      { id: "ALL", label: "Tất cả" },
+                      { id: "B1", label: "Band 1" },
+                      { id: "B2", label: "Band 2" },
+                      { id: "B3", label: "Band 3–4" },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setHanziLevelFilter(f.id)}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition ${
+                          hanziLevelFilter === f.id
+                            ? "bg-[#0F766E] text-white border-[#0F766E]"
+                            : "bg-stone-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300 border-stone-200 dark:border-slate-800"
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Quick search input for 80 Hanzi */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={hanziSearch}
+                    onChange={(e) => setHanziSearch(e.target.value)}
+                    placeholder="Tìm nhanh chữ Hán, Pinyin (xué), Hán-Việt hoặc nghĩa..."
+                    className="w-full rounded-md border border-stone-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-slate-950 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-stone-400 focus:border-[#0F766E] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2 rounded-lg bg-[#FAF9F5]/80 dark:bg-slate-950/70 border border-stone-200/80 dark:border-slate-800">
+                  {filteredHanzi.map((ch) => (
                     <button
                       key={ch.character}
+                      type="button"
                       onClick={() => setSelectedHanzi(ch)}
-                      className={`min-w-[2.25rem] min-h-[2.25rem] px-2 py-1 rounded-lg font-bold text-sm border transition inline-flex items-center justify-center ${
+                      title={`${ch.character} (${ch.pinyin}) — ${ch.meaning_vi} (${ch.stroke_count} nét)`}
+                      className={`min-w-[2.25rem] min-h-[2.25rem] px-2 py-1 rounded-md font-hanzi font-bold text-sm border transition inline-flex items-center justify-center ${
                         selectedHanzi.character === ch.character
-                          ? "bg-[#CCFBF1] dark:bg-amber-500 text-[#0F766E] dark:text-slate-950 border-[#14B8A6] dark:border-amber-400"
-                          : "bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172A] dark:text-slate-300 border-[#CBD5E1] dark:border-slate-800"
+                          ? "bg-[#0F766E] text-white border-[#0F766E]"
+                          : "bg-white dark:bg-slate-900 text-[#0F172A] dark:text-slate-200 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
                       }`}
                     >
                       {ch.character}
                     </button>
                   ))}
+                  {filteredHanzi.length === 0 && (
+                    <span className="text-xs text-stone-500 p-1">
+                      Không tìm thấy chữ Hán phù hợp.
+                    </span>
+                  )}
                 </div>
               </div>
 

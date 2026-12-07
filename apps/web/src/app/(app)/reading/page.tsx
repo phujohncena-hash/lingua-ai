@@ -26,6 +26,7 @@ export default function InteractiveReadingPage() {
   const [passages, setPassages] = useState<ReadingPassageItem[]>([]);
   const [selectedPassage, setSelectedPassage] =
     useState<ReadingPassageItem | null>(null);
+  const [levelFilter, setLevelFilter] = useState<string>("ALL");
   const [loading, setLoading] = useState<boolean>(true);
 
   // Word Segmentation & Contextual Dictionary Popup State
@@ -46,6 +47,8 @@ export default function InteractiveReadingPage() {
   useEffect(() => {
     let mounted = true;
     setLoading(true);
+    setLevelFilter("ALL");
+    setAnswers({});
     setQuizResult(null);
     setActiveToken(null);
     apiClient
@@ -68,6 +71,25 @@ export default function InteractiveReadingPage() {
       mounted = false;
     };
   }, [activeLanguage]);
+
+  const handleSelectPassage = (passage: ReadingPassageItem) => {
+    setSelectedPassage(passage);
+    setAnswers({});
+    setQuizResult(null);
+    const firstWord = passage.segmented_tokens[0]?.find(
+      (t) => !t.is_punctuation
+    );
+    setActiveToken(firstWord || null);
+  };
+
+  const filteredPassages = passages.filter((p) => {
+    if (levelFilter === "ALL") return true;
+    const tag = `${p.level_code} ${p.hsk2_equivalent || ""} ${p.category}`.toUpperCase();
+    if (levelFilter === "HSK1-2") return /BAND 1|BAND 2|HSK 1|HSK 2|LEVEL 1|LEVEL 2/.test(tag) && !/BAND 3|HSK 3|HSK 4/.test(tag);
+    if (levelFilter === "HSK3-4") return /BAND 3|BAND 4|HSK 3|HSK 4|LEVEL 3|LEVEL 4/.test(tag);
+    if (levelFilter === "HSK5-9") return /BAND 5|BAND 6|BAND 7|HSK 5|HSK 6|BCT|LEVEL 5|LEVEL 6/.test(tag);
+    return true;
+  });
 
   const speakText = (text: string) => {
     speakNativeAudio(text, activeLanguage);
@@ -174,6 +196,77 @@ export default function InteractiveReadingPage() {
           </div>
         </div>
       </div>
+
+      {/* Passage Selector Library (Enables browsing all graded reading passages) */}
+      {passages.length > 1 && (
+        <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 shadow-none">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white">
+              <BookOpen className="w-4 h-4 text-[#0F766E] dark:text-teal-400" />
+              <span>
+                Kho bài đọc phân cấp ({filteredPassages.length}/{passages.length} bài)
+              </span>
+            </div>
+            {activeLanguage === "zh" && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "ALL", label: "Tất cả" },
+                  { id: "HSK1-2", label: "Sơ cấp (HSK 1–2)" },
+                  { id: "HSK3-4", label: "Trung sơ (HSK 3–4)" },
+                  { id: "HSK5-9", label: "Cao cấp (HSK 5–9 / BCT)" },
+                ].map((flt) => (
+                  <button
+                    key={flt.id}
+                    type="button"
+                    onClick={() => setLevelFilter(flt.id)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
+                      levelFilter === flt.id
+                        ? "bg-[#0F766E] text-white border-[#0F766E]"
+                        : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-stone-300"
+                    }`}
+                  >
+                    {flt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 max-h-56 overflow-y-auto pr-1">
+            {filteredPassages.map((p, idx) => {
+              const isCurrent = selectedPassage?.passage_id === p.passage_id;
+              return (
+                <button
+                  key={p.passage_id}
+                  type="button"
+                  onClick={() => handleSelectPassage(p)}
+                  className={`text-left p-3 rounded-lg border transition space-y-1 ${
+                    isCurrent
+                      ? "bg-[#F0FDF4] dark:bg-teal-950/60 border-[#0F766E] ring-1 ring-[#0F766E]/25"
+                      : "bg-[#FAF9F5]/60 dark:bg-slate-950/60 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400 truncate">
+                      #{idx + 1} • {p.level_code}
+                    </span>
+                    <span className="text-[10px] font-mono text-stone-500 dark:text-slate-400 shrink-0">
+                      {p.estimated_minutes} phút • {p.questions.length} câu
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold font-hanzi text-slate-900 dark:text-white line-clamp-1">
+                    {p.title}
+                  </div>
+                  <div className="text-[11px] text-stone-500 dark:text-slate-400 line-clamp-1">
+                    {p.hsk2_equivalent ? `${p.hsk2_equivalent} • ` : ""}
+                    {p.subtitle_vi}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {selectedPassage && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

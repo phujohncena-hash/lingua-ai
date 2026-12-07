@@ -32,6 +32,15 @@ from app.schemas.skills import (
     WritingTaskPrompt,
 )
 
+from app.services.zh_listening_bank import ZH_EXTRA_LISTENING_TRACKS
+from app.services.zh_reading_bank import ZH_EXTRA_READING_PASSAGES
+from app.services.zh_writing_hanzi_bank import (
+    ZH_EXTRA_HANZI_STROKES,
+    ZH_EXTRA_SENTENCE_REORDERS,
+    ZH_EXTRA_WRITING_TASKS,
+    ZH_WRITING_TASK_MODELS,
+)
+
 # ==============================================================================
 # 1. SMART LISTENING LAB CATALOG & DIAGNOSTIC SERVICE
 # ==============================================================================
@@ -340,6 +349,7 @@ LISTENING_CATALOG: list[ListeningTrackItem] = [
             },
         ],
     ),
+    *ZH_EXTRA_LISTENING_TRACKS,
 ]
 
 
@@ -935,6 +945,7 @@ READING_CATALOG: list[ReadingPassageItem] = [
             ),
         ],
     ),
+    *ZH_EXTRA_READING_PASSAGES,
 ]
 
 
@@ -1101,6 +1112,7 @@ HANZI_STROKE_CATALOG: list[HanziCharacterStrokeSpec] = [
         ],
         writing_tip_vi="Đặc biệt lưu ý bộ Chuy (隹 - 8 nét): Có tới 4 nét Ngang, phải viết 3 nét ngang trên trước, sau đó kéo nét Sổ giữa (nét 9), rồi mới đóng bằng nét Ngang đáy thứ 4 (nét 10).",
     ),
+    *ZH_EXTRA_HANZI_STROKES,
 ]
 
 SENTENCE_REORDER_CATALOG: list[SentenceReorderItem] = [
@@ -1131,6 +1143,7 @@ SENTENCE_REORDER_CATALOG: list[SentenceReorderItem] = [
         grammar_rule_vi="Đảo ngữ với 'Not only' đứng đầu câu: Not only + Trợ động từ (does) + Chủ ngữ (daily vocal practice) + Động từ nguyên thể (improve)..., but S + also + V.",
         skill_tag="en_negative_inversion_not_only",
     ),
+    *ZH_EXTRA_SENTENCE_REORDERS,
 ]
 
 WRITING_TASK_PROMPTS: list[WritingTaskPrompt] = [
@@ -1188,6 +1201,7 @@ WRITING_TASK_PROMPTS: list[WritingTaskPrompt] = [
             "我已经新学的词语把记在笔记本上了。我希望今年能顺利通过考试。"
         ),
     ),
+    *ZH_EXTRA_WRITING_TASKS,
 ]
 
 
@@ -1325,6 +1339,108 @@ async def evaluate_writing_submission(
             )
             recorded_tags.append("zh_suiran_danshi_conjunction")
 
+        m_svo = re.search(r"学习汉语在家|学习汉语在学校", text)
+        if m_svo:
+            corrections.append(
+                WritingCorrectionHighlight(
+                    original_snippet=m_svo.group(0),
+                    corrected_snippet="在家学习汉语" if "在家" in m_svo.group(0) else "在学校学习汉语",
+                    mistake_type="word_order",
+                    category_tag="zh_word_order_svo",
+                    explanation_vi="Trạng ngữ chỉ địa điểm (在家/在学校) và thời gian bắt buộc đặt TRƯỚC động từ chính (学习).",
+                )
+            )
+            recorded_tags.append("zh_word_order_svo")
+
+        m_shi = re.search(r"是(很|非常|太)[\u4e00-\u9fff]{1,3}", text)
+        if m_shi:
+            corrections.append(
+                WritingCorrectionHighlight(
+                    original_snippet=m_shi.group(0),
+                    corrected_snippet=m_shi.group(0)[1:],
+                    mistake_type="grammar",
+                    category_tag="zh_shi_adjective_error",
+                    explanation_vi="Vị ngữ tính từ tiếng Trung KHÔNG dùng '是' trước phó từ mức độ + tính từ (nói '很有意思', không nói '是很有意思').",
+                )
+            )
+            recorded_tags.append("zh_shi_adjective_error")
+
+        m_er = re.search(r"二(本|个|张|辆|杯|次|年|点)", text)
+        if m_er:
+            corrections.append(
+                WritingCorrectionHighlight(
+                    original_snippet=m_er.group(0),
+                    corrected_snippet="两" + m_er.group(1),
+                    mistake_type="grammar",
+                    category_tag="zh_er_vs_liang",
+                    explanation_vi="Trước lượng từ bắt buộc dùng '两 (liǎng)' thay vì '二 (èr)' (VD: 两本书, 两个月).",
+                )
+            )
+            recorded_tags.append("zh_er_vs_liang")
+
+        m_bi = re.search(r"比[\u4e00-\u9fff]{1,4}(很|非常|太)[\u4e00-\u9fff]{1,2}", text)
+        if m_bi:
+            corrections.append(
+                WritingCorrectionHighlight(
+                    original_snippet=m_bi.group(0),
+                    corrected_snippet=re.sub(r"(很|非常|太)([\u4e00-\u9fff]{1,2})$", r"\2得多", m_bi.group(0)),
+                    mistake_type="grammar",
+                    category_tag="zh_bi_comparison",
+                    explanation_vi="Câu so sánh chữ 比 KHÔNG dùng '很/非常' trước tính từ; muốn nhấn mạnh hãy đặt '得多 / 多了' ở SAU tính từ.",
+                )
+            )
+            recorded_tags.append("zh_bi_comparison")
+
+        m_mei = re.search(r"没(有)?[\u4e00-\u9fff]{1,5}了", text)
+        if m_mei:
+            corrections.append(
+                WritingCorrectionHighlight(
+                    original_snippet=m_mei.group(0),
+                    corrected_snippet=m_mei.group(0)[:-1],
+                    mistake_type="grammar",
+                    category_tag="zh_mei_le_conflict",
+                    explanation_vi="Khi phủ định quá khứ/trải nghiệm bằng '没(有)', TUYỆT ĐỐI không dùng kèm trợ từ '了' ở cuối.",
+                )
+            )
+            recorded_tags.append("zh_mei_le_conflict")
+
+        m_de = re.search(r"(紧张|说|写|跑|学|做)的(说不出|很好|很流利|不错|非常)", text)
+        if m_de:
+            corrections.append(
+                WritingCorrectionHighlight(
+                    original_snippet=m_de.group(0),
+                    corrected_snippet=m_de.group(0).replace("的", "得", 1),
+                    mistake_type="grammar",
+                    category_tag="zh_de_particles",
+                    explanation_vi="Trước bổ ngữ trình độ/kết quả phải dùng trợ từ '得 (de)' thay vì '的'.",
+                )
+            )
+            recorded_tags.append("zh_de_particles")
+
+        if ("通过" in text or "随着" in text) and ("，使" in text or "，让" in text):
+            corrections.append(
+                WritingCorrectionHighlight(
+                    original_snippet="通过……，使……",
+                    corrected_snippet="Bỏ '通过' HOẶC bỏ '使' để câu có chủ ngữ hợp lệ",
+                    mistake_type="bingju_syntax",
+                    category_tag="zh_hsk6_bingju_missing_subject",
+                    explanation_vi="Lỗi 病句 kinh điển HSK 6: dùng đồng thời giới từ '通过/随着' và động từ sai khiến '使/让' làm câu bị mất chủ ngữ!",
+                )
+            )
+            recorded_tags.append("zh_hsk6_bingju_missing_subject")
+
+        if re.search(r"(防止|避免|禁止).{0,10}(不再|不要|不)", text):
+            corrections.append(
+                WritingCorrectionHighlight(
+                    original_snippet="防止/避免……不再……",
+                    corrected_snippet="防止……再次…… (bỏ chữ 不 thừa)",
+                    mistake_type="bingju_negation",
+                    category_tag="zh_hsk6_bingju_double_negation",
+                    explanation_vi="Lỗi phủ định thừa ngược nghĩa HSK 6: '防止/避免/禁止' đã mang nghĩa phủ định nên không cộng thêm '不/不再'.",
+                )
+            )
+            recorded_tags.append("zh_hsk6_bingju_double_negation")
+
         if not corrections:
             corrections.append(
                 WritingCorrectionHighlight(
@@ -1332,7 +1448,7 @@ async def evaluate_writing_submission(
                     corrected_snippet="不仅提高了口语流利度，而且增强了自信心",
                     mistake_type="expression_upgrade",
                     category_tag="zh_hsk30_discourse_upgrade",
-                    explanation_vi="Câu văn tự nhiên và đúng ngữ pháp! Bạn có thể bổ sung cấu trúc '不仅……，而且……' và từ vựng HSK 3.0 như '流利度 (độ trôi chảy)' để nâng điểm tuyệt đối.",
+                    explanation_vi="Câu văn tự nhiên và đúng ngữ pháp! Bạn có thể bổ sung cấu trúc '不仅……，而且……' và thành ngữ 4 chữ HSK 5–6 để nâng điểm tuyệt đối.",
                 )
             )
 
@@ -1341,34 +1457,39 @@ async def evaluate_writing_submission(
             62.0, min(96.0, round(base_score - len(recorded_tags) * 4.5, 1))
         )
         band = (
-            "HSK 3.0 Band 4 (HSK 2.0 Level 4–5 • Xuất sắc)"
+            "HSK 3.0 Band 4–5 (HSK 2.0 Level 4–5 • Xuất sắc)"
             if overall_100 >= 80
             else "HSK 3.0 Band 3 (HSK 2.0 Level 3–4 • Khá)"
         )
         rubric_scores = {
-            "Nội dung & Hoàn thành yêu cầu": "9.0 / 10 — Đáp ứng đầy đủ chủ đề phương pháp học chữ Hán, luyện nói và kế hoạch thi HSK.",
+            "Nội dung & Hoàn thành yêu cầu": "9.0 / 10 — Bám sát đề bài, triển khai mạch ý rõ ràng và đủ ý trọng tâm.",
             "Ngữ pháp & Cấu trúc câu HSK 3.0": (
-                "7.5 / 10 — Cần lưu ý trật tự 'Chủ ngữ + 把 + Tân ngữ + Động từ + Bổ ngữ'."
-                if "zh_ba_sentence_structure" in recorded_tags
+                f"7.5 / 10 — Phát hiện {len(recorded_tags)} điểm cần chỉnh sửa về cấu trúc câu ({', '.join(recorded_tags[:3])})."
+                if recorded_tags
                 else "9.0 / 10 — Vận dụng chính xác các cấu trúc câu đặc thù tiếng Trung."
             ),
-            "Từ vựng & Dùng từ chuẩn xác": "8.5 / 10 — Sử dụng tốt các từ vựng trọng tâm như 感兴趣, 坚持, 顺利通过.",
-            "Mạch lạc & Liên từ": "8.5 / 10 — Liên kết câu tự nhiên bằng 虽然……但是…… và 越来越.",
+            "Từ vựng & Dùng từ chuẩn xác": "8.5 / 10 — Sử dụng tốt từ vựng trọng tâm đúng ngữ cảnh.",
+            "Mạch lạc & Liên từ": "8.5 / 10 — Liên kết câu rõ ràng, có thể bổ sung liên từ trang trọng và thành ngữ.",
         }
-        upgraded_model = (
-            "虽然汉字的笔顺和普通话声调一开始让我觉得颇有挑战，但是我对中文越来越感兴趣。"
-            "为了扎实掌握词汇，我每天不仅坚持跟人工智能导师练习口语，而且会把新学的生词认真地记在笔记本上并反复复习。"
-            "我相信只要持之以恒，今年一定能顺利通过HSK考试。"
-        )
-        upgraded_vi = (
-            "Mặc dù thứ tự nét chữ Hán và thanh điệu tiếng Phổ thông lúc đầu khiến tôi thấy khá thử thách, nhưng tôi ngày càng hứng thú với tiếng Trung. "
-            "Để nắm vững từ vựng một cách chắc chắn, mỗi ngày tôi không những kiên trì luyện khẩu ngữ với gia sư AI mà còn cẩn thận ghi chép các từ mới đã học vào sổ tay và ôn tập lặp lại. "
-            "Tôi tin rằng chỉ cần bền bỉ kiên trì, năm nay nhất định sẽ thuận lợi vượt qua kỳ thi HSK."
-        )
+        task_model = ZH_WRITING_TASK_MODELS.get(payload.task_id)
+        if task_model:
+            upgraded_model = task_model["upgraded_model_version"]
+            upgraded_vi = task_model["upgraded_translation_vi"]
+        else:
+            upgraded_model = (
+                "虽然汉字的笔顺和普通话声调一开始让我觉得颇有挑战，但是我对中文越来越感兴趣。"
+                "为了扎实掌握词汇，我每天不仅坚持跟人工智能导师练习口语，而且会把新学的生词认真地记在笔记本上并反复复习。"
+                "我相信只要持之以恒，今年一定能顺利通过HSK考试。"
+            )
+            upgraded_vi = (
+                "Mặc dù thứ tự nét chữ Hán và thanh điệu tiếng Phổ thông lúc đầu khiến tôi thấy khá thử thách, nhưng tôi ngày càng hứng thú với tiếng Trung. "
+                "Để nắm vững từ vựng một cách chắc chắn, mỗi ngày tôi không những kiên trì luyện khẩu ngữ với gia sư AI mà còn cẩn thận ghi chép các từ mới đã học vào sổ tay và ôn tập lặp lại. "
+                "Tôi tin rằng chỉ cần bền bỉ kiên trì, năm nay nhất định sẽ thuận lợi vượt qua kỳ thi HSK."
+            )
         count = char_count
         coach_feedback = (
-            f"Bài viết gồm {char_count} chữ Hán. AI Writing Coach đã kiểm tra chi tiết trật tự câu chữ 把 (bǎ), cặp liên từ và nâng cấp văn phong "
-            "lên chuẩn HSK 3.0 Band 4–5 với thành ngữ '持之以恒 (kiên trì bền bỉ)'."
+            f"Bài viết gồm {char_count} chữ Hán. AI Writing Coach đã kiểm tra chi tiết 10 nhóm lỗi ngữ pháp tiếng Trung trọng tâm "
+            f"(trật tự SVO, câu chữ 把/被, 比, 没…了, 二/两, 的/得, 病句 HSK 6) và cung cấp bản nâng cấp chuẩn bản xứ theo đúng đề bài."
         )
 
     # Save mistakes into learning_mistakes

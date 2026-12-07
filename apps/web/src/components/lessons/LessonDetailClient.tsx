@@ -521,6 +521,92 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
         })}
       </div>
 
+      {/* Level-Matched Key Vocabulary Bank (12 curated words per lesson) */}
+      {lesson.vocabulary_items && lesson.vocabulary_items.length > 0 && (
+        <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-none space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 dark:border-slate-800 pb-3">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-[#0F766E] dark:text-teal-400" />
+                <span>
+                  Từ vựng trọng tâm theo cấp độ ({lesson.vocabulary_items.length} từ)
+                </span>
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
+                Luyện nghe phát âm, âm Hán-Việt và câu ví dụ gắn liền với chặng {lesson.level_code}.
+              </p>
+            </div>
+            <Link
+              href={`/vocabulary?level=${encodeURIComponent(
+                lesson.vocabulary_items[0]?.level_tag || "HSK3-L1"
+              )}`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-[#0F766E] dark:text-teal-300 hover:border-[#0F766E] transition"
+            >
+              <span>Mở toàn bộ kho từ vựng</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {lesson.vocabulary_items.map((v) => {
+              const strokes =
+                typeof v.metadata?.strokes === "number" ? v.metadata.strokes : null;
+              return (
+                <div
+                  key={v.id}
+                  className="rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/70 dark:bg-slate-950/60 p-3.5 space-y-1.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xl font-bold font-hanzi text-slate-900 dark:text-white">
+                          {v.term}
+                        </span>
+                        {strokes && strokes > 0 && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-medium">
+                            {strokes} nét
+                          </span>
+                        )}
+                      </div>
+                      {showPhonetic && v.phonetic && (
+                        <div className="text-xs font-mono font-semibold text-[#0F766E] dark:text-teal-400">
+                          {v.phonetic}
+                        </div>
+                      )}
+                      {showSinoViet && v.sino_vietnamese && (
+                        <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                          Hán-Việt: {v.sino_vietnamese}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speakNativeAudio(v.term, lesson.language_code)
+                      }
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50 transition"
+                      title="Nghe phát âm"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {showMeaningVi && (
+                    <div className="text-xs text-slate-800 dark:text-slate-200 font-medium">
+                      {v.meaning_vi}
+                    </div>
+                  )}
+                  {v.example_target && (
+                    <div className="text-[11px] text-stone-600 dark:text-slate-400 border-t border-stone-200/70 dark:border-slate-800 pt-1.5 font-hanzi line-clamp-2">
+                      {v.example_target}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Interactive Gatekeeper & Practice Quiz Section */}
       {activeExercise && (
         <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-8 shadow-none">

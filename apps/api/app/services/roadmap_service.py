@@ -295,17 +295,40 @@ async def get_lesson_detail(
             ),
         )
 
+    # Map composite Chinese proficiency stage codes to exact Vocabulary.level_tag sets
+    composite_level_map: dict[str, list[str]] = {
+        "PINYIN": ["PINYIN", "HSK3-L1"],
+        "HSK3-L4-L6": ["HSK3-L4", "HSK3-L5", "HSK3-L6"],
+        "HSK3-L7-L9": ["HSK3-L7", "HSK3-L8", "HSK3-L9"],
+    }
+    target_tags = composite_level_map.get(level.code, [level.code])
+    lesson_offset = max(0, (max(1, course.order_index) - 1) * 24 + (max(1, lesson.order_index) - 1) * 12)
+
     vocab_rows = (
         await db.execute(
             select(Vocabulary)
             .where(
                 Vocabulary.language_code == path.language_code,
-                Vocabulary.level_tag == level.code,
+                Vocabulary.level_tag.in_(target_tags),
             )
-            .order_by(Vocabulary.created_at.asc())
+            .order_by(Vocabulary.created_at.asc(), Vocabulary.term.asc())
+            .offset(lesson_offset)
             .limit(12)
         )
     ).scalars().all()
+
+    if len(vocab_rows) < 6 and lesson_offset > 0:
+        vocab_rows = (
+            await db.execute(
+                select(Vocabulary)
+                .where(
+                    Vocabulary.language_code == path.language_code,
+                    Vocabulary.level_tag.in_(target_tags),
+                )
+                .order_by(Vocabulary.created_at.asc(), Vocabulary.term.asc())
+                .limit(12)
+            )
+        ).scalars().all()
 
     vocab_items = [
         {

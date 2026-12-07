@@ -320,14 +320,38 @@ def _convert_exam_score(exam_code: str, raw_pct: float) -> str:
         pts_100 = int(round(raw_pct))
         status_lbl = "ĐẠT CHUẨN HSKK" if pts_100 >= 60 else "CẦN ÔN THÊM (< 60)"
         return f"HSKK: {pts_100}/100 điểm ({status_lbl})"
+    if exam_code.startswith("HSK1_") or exam_code.startswith("HSK2_"):
+        lvl_label = "HSK 1" if exam_code.startswith("HSK1_") else "HSK 2"
+        pts_200 = int(round((raw_pct / 100.0) * 200))
+        status_lbl = f"ĐẠT CHUẨN {lvl_label}" if pts_200 >= 120 else "CHƯA ĐẠT (< 120)"
+        return f"{lvl_label}: {pts_200}/200 điểm ({status_lbl})"
+    if "HSK30_BAND7_9" in exam_code or "BCT" in exam_code:
+        pts = int(round((raw_pct / 100.0) * 300))
+        if pts >= 255:
+            band_lbl = "ĐẠT CHUẨN HSK 3.0 CẤP 9 / BCT B+"
+        elif pts >= 220:
+            band_lbl = "ĐẠT CHUẨN HSK 3.0 CẤP 8 / BCT B"
+        elif pts >= 180:
+            band_lbl = "ĐẠT CHUẨN HSK 3.0 CẤP 7 / BCT A"
+        else:
+            band_lbl = "CHƯA ĐẠT (< 180)"
+        return f"HSK 3.0 Band 7–9 & BCT: {pts}/300 điểm ({band_lbl})"
     if "HSK30" in exam_code:
         pts = int(round((raw_pct / 100.0) * 300))
         status_lbl = "ĐẠT CHUẨN HSK 3.0" if pts >= 180 else "CHƯA ĐẠT (< 180)"
         return f"HSK 3.0: {pts}/300 điểm ({status_lbl})"
+    if exam_code.startswith("HSK3_"):
+        pts = int(round((raw_pct / 100.0) * 300))
+        status_lbl = "ĐẠT CHUẨN HSK 3" if pts >= 180 else "CHƯA ĐẠT (< 180)"
+        return f"HSK 3: {pts}/300 điểm ({status_lbl})"
     if "HSK5_6" in exam_code:
         pts = int(round((raw_pct / 100.0) * 300))
         status_lbl = "ĐẠT CHUẨN HSK 5–6" if pts >= 180 else "CHƯA ĐẠT (< 180)"
         return f"HSK 5–6: {pts}/300 điểm ({status_lbl})"
+    if exam_code.startswith("HSK5_"):
+        pts = int(round((raw_pct / 100.0) * 300))
+        status_lbl = "ĐẠT CHUẨN HSK 5" if pts >= 180 else "CHƯA ĐẠT (< 180)"
+        return f"HSK 5: {pts}/300 điểm ({status_lbl})"
     if "HSK4" in exam_code:
         pts = int(round((raw_pct / 100.0) * 300))
         status_lbl = "ĐẠT CHUẨN HSK 4" if pts >= 180 else "CHƯA ĐẠT (< 180)"

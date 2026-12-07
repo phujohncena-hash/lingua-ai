@@ -1,13 +1,15 @@
 """
-Canonical English & Chinese Mock Exams Bank (10 Exams, 80 Questions)
+Canonical English & Chinese Mock Exams Bank (17 Exams, 168 Questions)
 Grounded in internationally recognized exam syllabi & references:
 - English: ETS TOEIC 2024-2025, Cambridge IELTS 18-19 Academic,
   Raymond Murphy (English Grammar in Use), IELTS Simon/Liz,
   Oxford Practical English Usage & BBC Learning English.
 - Chinese: Hanban/CTI HSK 3.0 Official Syllabus (GF0025-2021),
-  HSK Standard Course 3-6 (Jiang Liping), Hanban/CTI HSK 4-6 Past Paper Patterns,
-  AllSet Learning Chinese Grammar Wiki & Hanban/CTI HSKK Official Guide.
+  HSK Standard Course 1-6 (Jiang Liping), Hanban/CTI HSK 1-6 Past Paper Patterns,
+  AllSet Learning Chinese Grammar Wiki, BCT Business Chinese & Hanban/CTI HSKK Official Guide.
 """
+
+from app.services.zh_exam_bank_extra import ZH_EXTRA_CANONICAL_EXAMS
 
 CANONICAL_EXAMS: list[dict] = [
     # ==========================================================================
@@ -1880,4 +1882,5 @@ CANONICAL_EXAMS: list[dict] = [
             },
         ],
     },
+    *ZH_EXTRA_CANONICAL_EXAMS,
 ]

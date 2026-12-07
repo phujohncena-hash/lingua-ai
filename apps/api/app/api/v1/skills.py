@@ -145,13 +145,14 @@ async def get_vocabulary_catalog_endpoint(
     system: str = Query(default="hsk3", pattern="^(hsk3|hsk2)$"),
     level: str = Query(default="ALL"),
     search: str = Query(default=""),
+    pack: str = Query(default="ALL"),
     only_in_fsrs: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=36, ge=10, le=100),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> VocabularyCatalogResponse:
-    """Browse, search and filter the complete imported HSK 1–9 / HSK 2.0 1–6 vocabulary bank."""
+    """Browse, search and filter the complete imported HSK 1–9 / HSK 2.0 1–6 & thematic vocabulary bank."""
     return await get_vocabulary_catalog(
         db=db,
         user_id=current_user.id,
@@ -159,6 +160,7 @@ async def get_vocabulary_catalog_endpoint(
         system=system,
         level=level,
         search=search,
+        pack=pack,
         only_in_fsrs=only_in_fsrs,
         page=page,
         page_size=page_size,

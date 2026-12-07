@@ -15,7 +15,6 @@ import {
   Plus,
   RotateCw,
   Search,
-  Sparkles,
   Volume2,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
@@ -48,9 +47,10 @@ export default function FSRSVocabularyPage() {
   const [lastReviewFeedback, setLastReviewFeedback] =
     useState<SubmitFSRSReviewResponse | null>(null);
 
-  // Full HSK 1-9 / HSK 2.0 1-6 Catalog State
+  // Full HSK 1-9 / HSK 2.0 1-6 + Thematic Packs Catalog State
   const [hskSystem, setHskSystem] = useState<"hsk3" | "hsk2">("hsk3");
   const [selectedLevel, setSelectedLevel] = useState<string>("HSK3-L1");
+  const [selectedPack, setSelectedPack] = useState<string>("ALL");
   const [searchInput, setSearchInput] = useState<string>("");
   const [searchApplied, setSearchApplied] = useState<string>("");
   const [onlyInFsrs, setOnlyInFsrs] = useState<boolean>(false);
@@ -106,7 +106,13 @@ export default function FSRSVocabularyPage() {
       const res = await apiClient.getVocabularyCatalog({
         lang: activeLanguage,
         system: hskSystem,
-        level: activeLanguage === "zh" ? selectedLevel : "ALL",
+        level:
+          activeLanguage === "zh"
+            ? selectedPack !== "ALL"
+              ? "ALL"
+              : selectedLevel
+            : "ALL",
+        pack: activeLanguage === "zh" ? selectedPack : "ALL",
         search: searchApplied,
         only_in_fsrs: onlyInFsrs,
         page,
@@ -124,6 +130,7 @@ export default function FSRSVocabularyPage() {
     page,
     searchApplied,
     selectedLevel,
+    selectedPack,
   ]);
 
   useEffect(() => {
@@ -177,14 +184,17 @@ export default function FSRSVocabularyPage() {
     }
   };
 
-  const handleEnrollBatch = async (count: number) => {
+  const handleEnrollBatch = async (count: number, levelOverride?: string) => {
     setEnrolling(true);
     setEnrollToast(null);
     try {
+      const targetLevel =
+        levelOverride ??
+        (selectedPack !== "ALL" ? `PACK:${selectedPack}` : selectedLevel);
       const res = await apiClient.enrollVocabularyBatch({
         language_code: activeLanguage,
         system: hskSystem,
-        level: selectedLevel,
+        level: targetLevel,
         count,
       });
       setEnrollToast(res.status_message_vi);
@@ -251,22 +261,22 @@ export default function FSRSVocabularyPage() {
   return (
     <div className="p-5 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
       {/* Header Banner */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-none">
+      <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-none">
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-50 dark:bg-teal-950/50 border border-teal-600/25 text-[#0F766E] dark:text-teal-400 text-xs font-semibold">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-teal-50 dark:bg-teal-950/50 border border-teal-600/25 text-[#0F766E] dark:text-teal-400 text-xs font-semibold">
             <Brain className="w-3.5 h-3.5" />
             {activeLanguage === "zh"
-              ? `Kho Trọn Bộ ${(catalog?.total_catalog_words || 12275).toLocaleString()} Từ Vựng HSK 1–9 & FSRS v4.5`
+              ? `Kho Trọn Bộ ${(catalog?.total_catalog_words || 12406).toLocaleString()} Từ Vựng HSK 1–9, Thành ngữ & BCT • FSRS v4.5`
               : "Ghi nhớ ngắt quãng thông minh FSRS v4.5"}
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
             {activeLanguage === "zh"
-              ? "Kho Từ Vựng HSK Đầy Đủ (HSK 3.0 & HSK 2.0) + Flashcard FSRS"
+              ? "Kho Từ Vựng HSK Đầy Đủ (HSK 3.0 & HSK 2.0) + Chuyên Đề & Flashcard FSRS"
               : "Sổ từ vựng & Flashcard Tiếng Anh"}
           </h1>
           <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-400 max-w-2xl">
             {activeLanguage === "zh"
-              ? "Đã import toàn bộ 12.275 từ chuẩn HSK 3.0 (Cấp 1–9) & HSK 2.0 (Cấp 1–6) kèm nghĩa tiếng Việt, Pinyin, âm Hán-Việt, câu ví dụ & phát âm. Chọn từng cấp độ và nạp +20/+50 từ vào FSRS để ôn hàng ngày."
+              ? `Tổng hợp trọn bộ ${(catalog?.total_catalog_words || 12406).toLocaleString()} từ chuẩn HSK 3.0 (Cấp 1–9), HSK 2.0 (Cấp 1–6) & 5 bộ chuyên đề (Thành ngữ, Thương mại BCT, Khẩu ngữ, Du lịch, Lượng từ) đầy đủ 100% Hán-Việt, số nét chữ Hán, phồn thể và câu ví dụ thực tế.`
               : "Ôn tập từ vựng chuẩn Cambridge/Oxford theo chu kỳ ghi nhớ khoa học FSRS v4.5."}
           </p>
         </div>
@@ -314,7 +324,7 @@ export default function FSRSVocabularyPage() {
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              Kho Trọn Bộ HSK ({(catalog?.total_catalog_words || 12275).toLocaleString()} từ)
+              Kho Trọn Bộ HSK ({(catalog?.total_catalog_words || 12406).toLocaleString()} từ)
             </button>
           )}
           <button
@@ -384,26 +394,28 @@ export default function FSRSVocabularyPage() {
                   type="button"
                   onClick={() => {
                     setHskSystem("hsk3");
+                    setSelectedPack("ALL");
                     setSelectedLevel("HSK3-L1");
                     setPage(1);
                   }}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${
-                    hskSystem === "hsk3"
+                    hskSystem === "hsk3" && selectedPack === "ALL"
                       ? "bg-[#0F766E] text-white border-[#0F766E]"
                       : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
                   }`}
                 >
-                  Hệ HSK 3.0 Chuẩn Mới (9 Cấp • 12.275 từ)
+                  Hệ HSK 3.0 Chuẩn Mới (9 Cấp • {(catalog?.total_catalog_words || 12406).toLocaleString()} từ)
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setHskSystem("hsk2");
+                    setSelectedPack("ALL");
                     setSelectedLevel("HSK2-1");
                     setPage(1);
                   }}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${
-                    hskSystem === "hsk2"
+                    hskSystem === "hsk2" && selectedPack === "ALL"
                       ? "bg-amber-600 text-white border-amber-600"
                       : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
                   }`}
@@ -412,7 +424,7 @@ export default function FSRSVocabularyPage() {
                 </button>
               </div>
 
-              {/* Batch Enroll Action Buttons for Selected Level */}
+              {/* Batch Enroll Action Buttons for Selected Level or Pack */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-bold text-stone-500 dark:text-slate-400 mr-1">
                   Nạp nhanh vào FSRS:
@@ -426,22 +438,91 @@ export default function FSRSVocabularyPage() {
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-bold transition"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    +{cnt} từ {selectedLevel === "ALL" ? "HSK" : selectedLevel}
+                    +{cnt} từ {selectedPack !== "ALL" ? "bộ chuyên đề" : selectedLevel === "ALL" ? "HSK" : selectedLevel}
                   </button>
                 ))}
               </div>
             </div>
+
+            {/* Thematic Enriched Vocabulary Packs Bar */}
+            {catalog?.thematic_pack_stats && catalog.thematic_pack_stats.length > 0 && (
+              <div className="pt-2 border-t border-stone-200/80 dark:border-slate-800 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                    Bộ từ vựng Chuyên đề Mở rộng (Thành ngữ • BCT • Khẩu ngữ • Du lịch • Lượng từ)
+                  </span>
+                  {selectedPack !== "ALL" && (
+                    <button
+                      type="button"
+                      disabled={enrolling}
+                      onClick={() => void handleEnrollBatch(60, `PACK:${selectedPack}`)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition"
+                    >
+                      <Plus className="w-3 h-3" />
+                      Nạp toàn bộ chuyên đề này vào FSRS
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPack("ALL");
+                      setPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                      selectedPack === "ALL"
+                        ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-300"
+                        : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-stone-300"
+                    }`}
+                  >
+                    Tất cả theo cấp HSK
+                  </button>
+                  {catalog.thematic_pack_stats.map((pk) => {
+                    const active = selectedPack === pk.level_code;
+                    return (
+                      <button
+                        key={pk.level_code}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPack(pk.level_code);
+                          setSelectedLevel("ALL");
+                          setPage(1);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition inline-flex items-center gap-1.5 ${
+                          active
+                            ? "bg-[#0F766E] text-white border-[#0F766E]"
+                            : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
+                        }`}
+                      >
+                        <span>{pk.label_vi}</span>
+                        <span
+                          className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                            active
+                              ? "bg-white/20 text-white"
+                              : "bg-stone-200/80 dark:bg-slate-800 text-stone-600 dark:text-slate-400"
+                          }`}
+                        >
+                          {pk.total_words}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Level Selector Grid with Progress Bars */}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
               <button
                 type="button"
                 onClick={() => {
+                  setSelectedPack("ALL");
                   setSelectedLevel("ALL");
                   setPage(1);
                 }}
                 className={`p-3 rounded-xl border text-left transition ${
-                  selectedLevel === "ALL"
+                  selectedLevel === "ALL" && selectedPack === "ALL"
                     ? "bg-teal-50/80 dark:bg-teal-950/50 border-[#0F766E]"
                     : "bg-stone-50 dark:bg-slate-950/70 border-stone-200 dark:border-slate-800 hover:border-stone-300"
                 }`}
@@ -451,13 +532,13 @@ export default function FSRSVocabularyPage() {
                 </div>
                 <div className="text-[11px] text-stone-500 dark:text-slate-400 mt-0.5">
                   {hskSystem === "hsk3"
-                    ? `${(catalog?.total_catalog_words || 12275).toLocaleString()} từ`
+                    ? `${(catalog?.total_catalog_words || 12406).toLocaleString()} từ`
                     : `${activeLevelStats.reduce((a, b) => a + b.total_words, 0).toLocaleString()} từ`}
                 </div>
               </button>
 
               {activeLevelStats.map((st) => {
-                const isSelected = selectedLevel === st.level_code;
+                const isSelected = selectedLevel === st.level_code && selectedPack === "ALL";
                 const pct =
                   st.total_words > 0
                     ? Math.min(100, Math.round((st.enrolled_in_fsrs / st.total_words) * 100))
@@ -467,6 +548,7 @@ export default function FSRSVocabularyPage() {
                     key={st.level_code}
                     type="button"
                     onClick={() => {
+                      setSelectedPack("ALL");
                       setSelectedLevel(st.level_code);
                       setPage(1);
                     }}
@@ -506,7 +588,7 @@ export default function FSRSVocabularyPage() {
                   type="text"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Tìm kiếm trong 12.275 từ HSK theo Chữ Hán (学习), Pinyin (xuexi), Nghĩa Việt (học tập) hoặc Hán-Việt..."
+                  placeholder={`Tìm kiếm trong ${(catalog?.total_catalog_words || 12406).toLocaleString()} từ HSK & chuyên đề theo Chữ Hán (学习), Pinyin (xuexi), Nghĩa Việt hoặc Hán-Việt...`}
                   className="w-full rounded-lg border border-stone-200 dark:border-slate-800 bg-stone-50 dark:bg-slate-950 pl-9 pr-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-stone-400 focus:border-[#0F766E] focus:outline-none"
                 />
               </div>
@@ -554,6 +636,15 @@ export default function FSRSVocabularyPage() {
                     typeof item.metadata_json?.mnemonic_vi === "string"
                       ? item.metadata_json.mnemonic_vi
                       : null;
+                  const strokes =
+                    typeof item.metadata_json?.strokes === "number"
+                      ? item.metadata_json.strokes
+                      : null;
+                  const traditional =
+                    typeof item.metadata_json?.traditional === "string" &&
+                    item.metadata_json.traditional !== item.term
+                      ? item.metadata_json.traditional
+                      : null;
 
                   return (
                     <div
@@ -584,6 +675,16 @@ export default function FSRSVocabularyPage() {
                               {item.sino_vietnamese && (
                                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold">
                                   {item.sino_vietnamese}
+                                </span>
+                              )}
+                              {strokes && strokes > 0 && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-medium">
+                                  {strokes} nét
+                                </span>
+                              )}
+                              {traditional && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-hanzi">
+                                  Phồn: {traditional}
                                 </span>
                               )}
                             </div>
@@ -721,7 +822,24 @@ export default function FSRSVocabularyPage() {
                 <span className="font-bold text-stone-500 dark:text-slate-400 mr-1">
                   Lọc thẻ FSRS theo cấp:
                 </span>
-                {["ALL", "HSK3-L1", "HSK3-L2", "HSK3-L3", "HSK3-L4", "HSK2-1", "HSK2-4"].map(
+                {[
+                  "ALL",
+                  "HSK3-L1",
+                  "HSK3-L2",
+                  "HSK3-L3",
+                  "HSK3-L4",
+                  "HSK3-L5",
+                  "HSK3-L6",
+                  "HSK3-L7",
+                  "HSK3-L8",
+                  "HSK3-L9",
+                  "HSK2-1",
+                  "HSK2-2",
+                  "HSK2-3",
+                  "HSK2-4",
+                  "HSK2-5",
+                  "HSK2-6",
+                ].map(
                   (lv) => (
                     <button
                       key={lv}
@@ -935,7 +1053,7 @@ export default function FSRSVocabularyPage() {
                         onClick={() => setActiveTab("catalog")}
                         className="text-xs font-bold text-[#0F766E] dark:text-teal-400 hover:underline flex items-center gap-1"
                       >
-                        <Sparkles className="w-3.5 h-3.5" />
+                        <Plus className="w-3.5 h-3.5" />
                         Nạp thêm từ HSK
                       </button>
                     )}

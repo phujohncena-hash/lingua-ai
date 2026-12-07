@@ -592,6 +592,237 @@ REMEDIATION_TEMPLATES: dict[str, dict[str, object]] = {
         "correct_answer": "zhǔnbèi và chāoshì (Cả hai đều bắt đầu bằng âm quặt lưỡi zh-, ch-, sh-)",
         "explanation_vi": "'准 (zhǔn)' dùng thanh mẫu quặt lưỡi 'zh-', còn '超 (chāo)' và '市 (shì)' dùng 'ch-' và 'sh-'.",
     },
+    "zh_bu_yi_tone_sandhi": {
+        "micro_lesson_rule_vi": (
+            "BIẾN ĐIỆU CHỮ 一 (yī) VÀ 不 (bù): Đứng trước Thanh 4, cả 一 và 不 đổi sang Thanh 2 (yí, bú — VD: 一个 yí gè, 不是 bú shì). "
+            "Riêng chữ 一 đứng trước Thanh 1/2/3 đổi sang Thanh 4 (yì — VD: 一天 yì tiān, 一本 yì běn)."
+        ),
+        "question_prompt": "Trong cụm '不去 (bù qù) và 一杯茶 (yī bēi chá)', biến điệu thực tế chuẩn là gì?",
+        "options": [
+            "bú qù (Thanh 2 + 4) và yì bēi chá (Thanh 4 + 1 + 2)",
+            "bù qù (Thanh 4 + 4) và yī bēi chá (Thanh 1 + 1 + 2)",
+            "bǔ qù (Thanh 3 + 4) và yí bēi chá (Thanh 2 + 1 + 2)",
+            "bū qù (Thanh 1 + 4) và yǐ bēi chá (Thanh 3 + 1 + 2)",
+        ],
+        "correct_answer": "bú qù (Thanh 2 + 4) và yì bēi chá (Thanh 4 + 1 + 2)",
+        "explanation_vi": "不 trước Thanh 4 '去 (qù)' → Thanh 2 'bú'; 一 trước Thanh 1 '杯 (bēi)' → Thanh 4 'yì'.",
+    },
+    "zh_yi_bu_sandhi": {
+        "micro_lesson_rule_vi": (
+            "BIẾN ĐIỆU 一 / 不 TRONG GIAO TIẾP: '一' chỉ giữ nguyên Thanh 1 (yī) khi đứng cuối, đếm số thứ tự (第一 dì-yī), ngày tháng hoặc đọc số điện thoại. "
+            "Khi kết hợp làm lượng từ/động từ phải đổi sang yí (trước thanh 4) hoặc yì (trước thanh 1, 2, 3)."
+        ),
+        "question_prompt": "Ở trường hợp nào dưới đây chữ '一' GIỮ NGUYÊN Thanh 1 (yī)?",
+        "options": [
+            "第一名 (dì-yī míng — hạng nhất)",
+            "一个人 (yí gè rén — một người)",
+            "一起去 (yìqǐ qù — đi cùng nhau)",
+            "一本书 (yì běn shū — một quyển sách)",
+        ],
+        "correct_answer": "第一名 (dì-yī míng — hạng nhất)",
+        "explanation_vi": "Trong số thứ tự (第一), chữ 一 luôn giữ nguyên thanh 1 gốc là yī.",
+    },
+    "zh_word_order_svo": {
+        "micro_lesson_rule_vi": (
+            "TRẬT TỰ CÂU TIẾNG TRUNG (THỜI GIAN & ĐỊA ĐIỂM TRƯỚC ĐỘNG TỪ): "
+            "Công thức vàng: Chủ ngữ + Thời gian + Địa điểm (在 + Nơi chốn) + Cách thức + Động từ + Tân ngữ. "
+            "KHÔNG đặt cụm '在 + Địa điểm' ở cuối câu như tiếng Việt/Anh!"
+        ),
+        "question_prompt": "Chọn câu đúng trật tự tiếng Trung cho nghĩa 'Tôi học tiếng Trung ở thư viện vào tối nay':",
+        "options": [
+            "我今天晚上在图书馆学习中文。",
+            "我学习中文在图书馆今天晚上。",
+            "我在图书馆学习中文今天晚上。",
+            "今天晚上我学习中文在图书馆。",
+        ],
+        "correct_answer": "我今天晚上在图书馆学习中文。",
+        "explanation_vi": "Trạng ngữ Thời gian (今天晚上) và Địa điểm (在图书馆) phải đặt trước Động từ chính (学习).",
+    },
+    "zh_measure_words": {
+        "micro_lesson_rule_vi": (
+            "LƯỢNG TỪ TIẾNG TRUNG (量词): Số từ / Đại từ chỉ thị (这/那) + LƯỢNG TỪ + Danh từ. "
+            "Dùng đúng lượng từ đặc thù: 本 (sách), 张 (giấy/bàn/vé), 辆 (xe), 件 (áo/việc), 位 (người trang trọng), 条 (đường/quần/cá), 杯 (cốc)."
+        ),
+        "question_prompt": "Chọn bộ lượng từ chính xác cho cụm: 'một chiếc vé máy bay, hai bộ quần áo, ba chiếc xe hơi':",
+        "options": [
+            "一张机票、两件衣服、三辆汽车",
+            "一个机票、两条衣服、三本汽车",
+            "一本机票、两张衣服、三只汽车",
+            "一件机票、两杯衣服、三个汽车",
+        ],
+        "correct_answer": "一张机票、两件衣服、三辆汽车",
+        "explanation_vi": "Vé phẳng mỏng dùng 张, áo dùng 件, xe có bánh dùng 辆.",
+    },
+    "zh_er_vs_liang": {
+        "micro_lesson_rule_vi": (
+            "PHÂN BIỆT 二 (èr) VÀ 两 (liǎng): Luôn dùng 两 trước Lượng từ (两个, 两本, 两点, 两年, 两千). "
+            "Dùng 二 khi đếm số (一二三), số thứ tự (第二), ngày/tháng (二月二号), hàng chục (二十, 十二)."
+        ),
+        "question_prompt": "Điền 二 / 两 chuẩn xác vào câu: 'Ngày 2 tháng 2 lúc 2 giờ chiều, tôi mua 2 quyển sách' → ___月___号下午___点，我买了___本书。",
+        "options": [
+            "二 / 二 / 两 / 两",
+            "两 / 两 / 两 / 两",
+            "二 / 二 / 二 / 两",
+            "两 / 二 / 两 / 二",
+        ],
+        "correct_answer": "二 / 二 / 两 / 两",
+        "explanation_vi": "Tháng/ngày dùng 二 (二月二号); giờ và lượng từ 本 dùng 两 (两点, 两本书).",
+    },
+    "zh_shi_adjective_error": {
+        "micro_lesson_rule_vi": (
+            "VỊ NGỮ TÍNH TỪ KHÔNG DÙNG 是: Người Việt hay dịch 'Tôi rất vui' thành '我是很高兴' (SAI!). "
+            "Trong tiếng Trung, tính từ tự làm vị ngữ với phó từ mức độ đứng trước: Chủ ngữ + 很 / 非常 / 真 / 太 + Tính từ."
+        ),
+        "question_prompt": "Câu nào diễn đạt chuẩn bản xứ cho nghĩa 'Bắc Kinh mùa thu rất đẹp'?",
+        "options": [
+            "北京的秋天很漂亮。",
+            "北京的秋天是很漂亮。",
+            "北京的秋天漂亮很。",
+            "是很漂亮北京的秋天。",
+        ],
+        "correct_answer": "北京的秋天很漂亮。",
+        "explanation_vi": "Bỏ 是 trước '很漂亮', để tính từ làm vị ngữ trực tiếp.",
+    },
+    "zh_mei_le_conflict": {
+        "micro_lesson_rule_vi": (
+            "PHỦ ĐỊNH QUÁ KHỨ 没(有) KHÔNG ĐI VỚI 了: '了' biểu thị hành động đã hoàn thành, còn '没' phủ định việc đó chưa xảy ra — hai từ triệt tiêu nhau. "
+            "Đúng: 我没吃早饭. Sai: 我没吃了早饭. (Lưu ý: với 过 vẫn giữ nguyên: 我没去过)."
+        ),
+        "question_prompt": "Sửa lỗi sai cho câu '昨天晚上我没看完了那部电影':",
+        "options": [
+            "昨天晚上我没看完那部电影。",
+            "昨天晚上我不看完了那部电影。",
+            "昨天晚上我没了看完那部电影。",
+            "昨天晚上我没有那部电影看完了。",
+        ],
+        "correct_answer": "昨天晚上我没看完那部电影。",
+        "explanation_vi": "Chỉ cần bỏ trợ từ 了 sau 没看完 là câu hoàn toàn chuẩn xác.",
+    },
+    "zh_bi_comparison": {
+        "micro_lesson_rule_vi": (
+            "CÂU SO SÁNH CHỮ 比 (bǐ): A + 比 + B + Tính từ + (得多 / 多了 / 一点儿). "
+            "TUYỆT ĐỐI KHÔNG dùng 很, 非常, 真 trước tính từ trong câu chữ 比!"
+        ),
+        "question_prompt": "Chọn câu so sánh đúng cho nghĩa 'Tiếng Trung của anh ấy tốt hơn tôi nhiều':",
+        "options": [
+            "他的汉语比我好得多。",
+            "他的汉语比我很好。",
+            "他的汉语比我非常好。",
+            "他的汉语好比我得多。",
+        ],
+        "correct_answer": "他的汉语比我好得多。",
+        "explanation_vi": "Muốn diễn đạt 'hơn nhiều', đặt 得多 / 多了 ở phía sau tính từ 好 thay vì đặt 很 phía trước.",
+    },
+    "zh_de_particles": {
+        "micro_lesson_rule_vi": (
+            "PHÂN BIỆT 3 TRỢ TỪ 的 / 地 / 得: "
+            "① 的 (định ngữ) + Danh từ (认真的学生). "
+            "② 地 (trạng ngữ) + Động từ (认真地学习). "
+            "③ Động từ + 得 + Bổ ngữ đánh giá (学得很认真). Nếu có tân ngữ phải đẩy tân ngữ lên trước hoặc lặp động từ!"
+        ),
+        "question_prompt": "Điền đúng bộ ba 的 / 地 / 得: 'Cô ấy là học sinh chăm chỉ, học tập rất chăm chỉ, viết chữ Hán rất đẹp' → 她是个认真___学生，认真___学习，汉字写___很漂亮。",
+        "options": [
+            "的 / 地 / 得",
+            "地 / 的 / 得",
+            "的 / 得 / 地",
+            "得 / 地 / 的",
+        ],
+        "correct_answer": "的 / 地 / 得",
+        "explanation_vi": "Trước danh từ 学生 dùng 的; trước động từ 学习 dùng 地; sau động từ 写 để đánh giá dùng 得.",
+    },
+    "zh_bei_passive_structure": {
+        "micro_lesson_rule_vi": (
+            "CÂU BỊ ĐỘNG CHỮ 被 (bèi): Chủ ngữ (chịu tác động) + (Phó từ 没/已经/可能) + 被 + (Tác nhân) + Động từ + Thành phần bổ sung (了/完/坏/走). "
+            "Phó từ phủ định luôn đặt TRƯỚC 被."
+        ),
+        "question_prompt": "Câu bị động nào chuẩn ngữ pháp HSK 3–4?",
+        "options": [
+            "我的手机不小心被弟弟摔坏了。",
+            "我的手机被弟弟不小心摔了坏。",
+            "我的手机被摔坏弟弟了。",
+            "弟弟被我的手机摔坏了。",
+        ],
+        "correct_answer": "我的手机不小心被弟弟摔坏了。",
+        "explanation_vi": "Chủ ngữ chịu tác động (我的手机) + Trạng ngữ (不小心) + 被 + Tác nhân (弟弟) + Động từ + Bổ ngữ kết quả (摔坏了).",
+    },
+    "zh_you_vs_zai": {
+        "micro_lesson_rule_vi": (
+            "PHÂN BIỆT 又 (yòu) VÀ 再 (zài): "
+            "① 又 diễn tả sự lặp lại ĐÃ xảy ra trong quá khứ/hiện tại (昨天又迟到了). "
+            "② 再 diễn tả sự lặp lại SẼ xảy ra trong tương lai hoặc câu cầu khiến (明天再来吧 / 请再说一遍)."
+        ),
+        "question_prompt": "Điền 又 / 再 vào câu: 'Hôm qua anh ấy lại quên mang chìa khóa, hy vọng ngày mai anh ấy sẽ không quên nữa' → 昨天他___忘带钥匙了，希望明天别___忘了。",
+        "options": [
+            "又 / 再",
+            "再 / 又",
+            "又 / 又",
+            "再 / 再",
+        ],
+        "correct_answer": "又 / 再",
+        "explanation_vi": "Vế 1 đã xảy ra hôm qua dùng 又; vế 2 nhắc nhở cho ngày mai dùng 再.",
+    },
+    "zh_potential_complement": {
+        "micro_lesson_rule_vi": (
+            "BỔ NGỮ KHẢ NĂNG (可能补语): Động từ + 得 / 不 + Kết quả (看得懂 / 看不懂, 买得到 / 买不到, 来得及 / 来不及). "
+            "Phủ định tuyệt đối KHÔNG thêm 不 ở đầu động từ ('不看得懂' là SAI!)."
+        ),
+        "question_prompt": "Chọn câu chuẩn cho nghĩa 'Bài báo này quá nhiều từ chuyên ngành, tôi đọc không hiểu nổi':",
+        "options": [
+            "这篇文章专业词太多，我看不懂。",
+            "这篇文章专业词太多，我不看得懂。",
+            "这篇文章专业词太多，我看得不懂。",
+            "这篇文章专业词太多，我没看得懂。",
+        ],
+        "correct_answer": "这篇文章专业词太多，我看不懂。",
+        "explanation_vi": "Dạng phủ định của bổ ngữ khả năng 看得懂 là 看不懂.",
+    },
+    "zh_hsk4_conjunctions": {
+        "micro_lesson_rule_vi": (
+            "CẶP LIÊN TỪ HSK 4 DỄ NHẦM: "
+            "• 既然…就… (Đã… thì… — dựa trên sự thật đã xảy ra) "
+            "• 即使…也… (Cho dù… cũng… — giả thuyết) "
+            "• 只要…就… (Chỉ cần… là… — điều kiện đủ) "
+            "• 只有…才… (Chỉ có… mới… — điều kiện duy nhất)"
+        ),
+        "question_prompt": "Chọn cặp liên từ chuẩn cho câu: 'Chỉ có kiên trì luyện nói mỗi ngày thì mới thực sự nâng cao độ lưu loát' → ___每天坚持练习口语，___能真正提高流利度。",
+        "options": [
+            "只有 …… 才 ……",
+            "只要 …… 就 ……",
+            "既然 …… 就 ……",
+            "虽然 …… 但是 ……",
+        ],
+        "correct_answer": "只有 …… 才 ……",
+        "explanation_vi": "Nhấn mạnh điều kiện duy nhất/bắt buộc phải dùng 只有……才…….",
+    },
+    "zh_hsk6_bingju_missing_subject": {
+        "micro_lesson_rule_vi": (
+            "BẪY 病句 HSK 6 SỐ 1 (THIẾU CHỦ NGỮ): Không bao giờ dùng đồng thời giới từ '通过 / 随着 / 由于 / 在…下' ở đầu câu KÈM động từ sai khiến '使 / 让 / 令' ở vế sau, vì cả hai chủ thể đều bị biến thành trạng ngữ khiến câu mất chủ ngữ!"
+        ),
+        "question_prompt": "Câu nào dưới đây ĐÃ SỬA ĐÚNG lỗi thiếu chủ ngữ?",
+        "options": [
+            "通过半年的系统复习，我的汉语水平有了显著提升。",
+            "通过半年的系统复习，使我的汉语水平有了显著提升。",
+            "随着科技的发展，让人们的生活方式发生了巨变。",
+            "由于他的细心指导，令我们顺利完成了项目。",
+        ],
+        "correct_answer": "通过半年的系统复习，我的汉语水平有了显著提升。",
+        "explanation_vi": "Đã bỏ động từ sai khiến '使', trả lại '我的汉语水平' làm chủ ngữ hợp lệ của câu.",
+    },
+    "zh_hsk6_bingju_double_negation": {
+        "micro_lesson_rule_vi": (
+            "BẪY 病句 HSK 6 SỐ 2 (PHỦ ĐỊNH THỪA NGƯỢC NGHĨA): Các động từ '防止 (phòng tránh), 避免 (tránh), 禁止 (cấm), 切忌 (tuyệt đối kỵ)' tự thân đã mang nghĩa phủ định. "
+            "Nếu thêm '不 / 不要 / 不再' ở sau sẽ biến thành phủ định kép ngược nghĩa!"
+        ),
+        "question_prompt": "Câu nào KHÔNG mắc lỗi phủ định thừa (ngữ pháp chuẩn xác)?",
+        "options": [
+            "为了避免类似失误再次发生，团队制定了严格的复核流程。",
+            "为了防止类似失误不再发生，团队制定了严格的复核流程。",
+            "考场内严禁考生不要携带任何电子设备。",
+            "写议论文时切忌不要脱离主题空谈。",
+        ],
+        "correct_answer": "为了避免类似失误再次发生，团队制定了严格的复核流程。",
+        "explanation_vi": "'避免…再次发生' (tránh xảy ra lần nữa) đúng logic; các câu B/C/D đều mắc lỗi phủ định kép.",
+    },
 }
 
 
