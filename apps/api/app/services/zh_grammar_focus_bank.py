@@ -9,6 +9,8 @@ and English CEFR levels. Designed specifically for Vietnamese learners:
 
 from typing import Any
 
+from app.services.zh_grammar_listening_expansion import EN_EXPANSION, ZH_UNIT_EXPANSIONS
+
 
 ZH_UNIT_GRAMMAR_BANK: dict[int, dict[str, Any]] = {
     1: {
@@ -1170,8 +1172,45 @@ EN_DEFAULT_GRAMMAR_PACK: dict[str, Any] = {
 }
 
 
+def _merge_pack_with_expansion(
+    base_pack: dict[str, Any], expansion: dict[str, Any] | None
+) -> dict[str, Any]:
+    if not expansion:
+        return {
+            **base_pack,
+            "listening_examples": list(base_pack.get("listening_examples", [])),
+            "quick_drills": [
+                {"audio_text": "", **qd} for qd in base_pack.get("quick_drills", [])
+            ],
+        }
+
+    extra_examples_map: dict[str, list[dict[str, Any]]] = expansion.get(
+        "extra_examples_by_point", {}
+    )
+    merged_points: list[dict[str, Any]] = []
+    for gp in base_pack.get("grammar_points", []):
+        base_examples = list(gp.get("examples", []))
+        extra_examples = list(extra_examples_map.get(gp["id"], []))
+        merged_points.append({**gp, "examples": [*base_examples, *extra_examples]})
+
+    merged_drills = [
+        {"audio_text": "", **qd} for qd in base_pack.get("quick_drills", [])
+    ] + [
+        {"audio_text": "", **qd} for qd in expansion.get("extra_drills", [])
+    ]
+
+    return {
+        **base_pack,
+        "grammar_points": merged_points,
+        "listening_examples": list(expansion.get("listening_examples", [])),
+        "quick_drills": merged_drills,
+    }
+
+
 def get_grammar_focus_for_unit(language_code: str, unit_number: int) -> dict[str, Any]:
     if language_code != "zh":
-        return EN_DEFAULT_GRAMMAR_PACK
+        return _merge_pack_with_expansion(EN_DEFAULT_GRAMMAR_PACK, EN_EXPANSION)
     clamped = max(1, min(12, unit_number))
-    return ZH_UNIT_GRAMMAR_BANK.get(clamped, ZH_UNIT_GRAMMAR_BANK[2])
+    base_pack = ZH_UNIT_GRAMMAR_BANK.get(clamped, ZH_UNIT_GRAMMAR_BANK[2])
+    expansion = ZH_UNIT_EXPANSIONS.get(clamped)
+    return _merge_pack_with_expansion(base_pack, expansion)

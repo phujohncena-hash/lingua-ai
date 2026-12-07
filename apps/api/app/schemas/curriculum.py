@@ -166,9 +166,18 @@ class TodayGrammarPoint(BaseModel):
     examples: list[GrammarExampleItem] = Field(default_factory=list)
 
 
+class GrammarListeningExample(BaseModel):
+    speaker: str
+    hanzi: str
+    pinyin: str = ""
+    meaning_vi: str = ""
+    grammar_note_vi: str = ""
+
+
 class TodayGrammarDrill(BaseModel):
     drill_id: str
     pattern_tag: str
+    audio_text: str = ""
     question: str
     options: list[str] = Field(default_factory=list)
     correct_answer: str
@@ -180,6 +189,7 @@ class TodayGrammarFocusSchema(BaseModel):
     stage_label: str
     tip_vi: str = ""
     grammar_points: list[TodayGrammarPoint] = Field(default_factory=list)
+    listening_examples: list[GrammarListeningExample] = Field(default_factory=list)
     quick_drills: list[TodayGrammarDrill] = Field(default_factory=list)
     linked_grammar_lesson_id: uuid.UUID | None = None
     linked_grammar_lesson_title: str | None = None
@@ -261,6 +271,8 @@ class LessonDetailResponse(BaseModel):
     unit_steps: list[UnitStepNode] = Field(default_factory=list)
     practice_level_code: str = "HSK2-1"
     grammar_spotlight: list[TodayGrammarPoint] = Field(default_factory=list)
+    listening_examples: list[GrammarListeningExample] = Field(default_factory=list)
+    extra_drills: list[TodayGrammarDrill] = Field(default_factory=list)
     contents: list[LessonContentResponse]
     exercises: list[ExercisePublicSchema]
     vocabulary_items: list[dict[str, Any]]

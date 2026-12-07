@@ -20,7 +20,6 @@ import {
   Mic,
   PenTool,
   Play,
-  RotateCcw,
   ShieldCheck,
   Trophy,
   Volume2,
@@ -30,6 +29,8 @@ import { useApp } from "@/context/app-context";
 import { apiClient } from "@/lib/api";
 import { DashboardOverview, UnitStepNode } from "@/types";
 import { cn, speakNativeAudio } from "@/lib/utils";
+import { GrammarListeningPlayer } from "@/components/lessons/GrammarListeningPlayer";
+import { GrammarQuickDrillsPanel } from "@/components/lessons/GrammarQuickDrillsPanel";
 
 const FRIENDLY_STAGE_LABEL: Record<string, string> = {
   PINYIN: "Pinyin (Nhập môn)",
@@ -56,16 +57,12 @@ export default function MainDashboardPage() {
 
   // Interactive Today's Grammar Studio state
   const [activeGrammarIdx, setActiveGrammarIdx] = useState<number>(0);
-  const [activeDrillIdx, setActiveDrillIdx] = useState<number>(0);
-  const [drillAnswers, setDrillAnswers] = useState<Record<string, string>>({});
 
   const loadDashboard = useCallback(async () => {
     if (isLoadingAuth) return;
     setLoading(true);
     setError(null);
     setActiveGrammarIdx(0);
-    setActiveDrillIdx(0);
-    setDrillAnswers({});
     try {
       const res = await apiClient.getDashboardOverview(activeLanguage);
       setData(res);
@@ -119,18 +116,10 @@ export default function MainDashboardPage() {
   const plan = data.today_plan;
   const grammarFocus = plan?.grammar_focus;
   const grammarPoints = grammarFocus?.grammar_points || [];
+  const listeningExamples = grammarFocus?.listening_examples || [];
   const quickDrills = grammarFocus?.quick_drills || [];
   const activeGrammar =
     grammarPoints[Math.min(activeGrammarIdx, Math.max(0, grammarPoints.length - 1))];
-  const activeDrill =
-    quickDrills[Math.min(activeDrillIdx, Math.max(0, quickDrills.length - 1))];
-
-  const drillsCorrectCount = quickDrills.filter(
-    (d) => drillAnswers[d.drill_id] === d.correct_answer
-  ).length;
-  const drillsAnsweredCount = quickDrills.filter((d) =>
-    Boolean(drillAnswers[d.drill_id])
-  ).length;
 
   const dailyGoalMinutes = plan?.daily_goal_minutes ?? data.daily_goal_minutes;
   const todayStudiedMinutes = plan?.today_studied_minutes ?? data.today_studied_minutes;
@@ -170,7 +159,7 @@ export default function MainDashboardPage() {
       href: "/listening",
       icon: Headphones,
       title: "Luyện nghe",
-      sub: isZh ? "Nghe hiểu HSK 1–6 & chép chính tả" : "Nghe hiểu & chép chính tả",
+      sub: isZh ? "25 bài nghe HSK 1–6 & chép chính tả" : "Nghe hiểu & chép chính tả",
     },
     {
       href: "/speaking",
@@ -417,17 +406,26 @@ export default function MainDashboardPage() {
                   {/* Application Example Sentences */}
                   {activeGrammar.examples.length > 0 && (
                     <div className="space-y-2 pt-1">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                        Ví dụ áp dụng thực tế
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                          Ví dụ áp dụng thực tế ({activeGrammar.examples.length} câu — bấm loa để nghe)
+                        </span>
                       </div>
-                      <div className="space-y-2">
+                      <div
+                        className={cn(
+                          "grid gap-2",
+                          activeGrammar.examples.length >= 3
+                            ? "grid-cols-1 sm:grid-cols-2"
+                            : "grid-cols-1"
+                        )}
+                      >
                         {activeGrammar.examples.map((ex, eIdx) => (
                           <div
                             key={eIdx}
-                            className="flex items-start justify-between gap-3 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3"
+                            className="flex items-start justify-between gap-2.5 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3"
                           >
                             <div className="space-y-0.5 min-w-0">
-                              <div className="text-base sm:text-lg font-bold font-hanzi text-slate-900 dark:text-white">
+                              <div className="text-base font-bold font-hanzi text-slate-900 dark:text-white leading-snug">
                                 {ex.hanzi}
                               </div>
                               {ex.pinyin && (
@@ -457,158 +455,40 @@ export default function MainDashboardPage() {
                 </div>
               </div>
 
-              {/* RIGHT: Interactive 3-Question Quick Grammar Drill */}
-              {quickDrills.length > 0 && activeDrill && (
-                <div className="lg:col-span-5 rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/85 dark:bg-slate-950/70 p-4 sm:p-5 flex flex-col justify-between gap-4">
-                  <div className="space-y-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
-                          Luyện nhanh Ngữ pháp tại chỗ
-                        </span>
-                        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                          Thực hành ngay ({drillsCorrectCount}/{quickDrills.length} đúng)
-                        </h3>
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        {quickDrills.map((d, dIdx) => {
-                          const ans = drillAnswers[d.drill_id];
-                          const isRight = ans === d.correct_answer;
-                          return (
-                            <button
-                              key={d.drill_id}
-                              type="button"
-                              onClick={() => setActiveDrillIdx(dIdx)}
-                              className={cn(
-                                "h-6 w-6 rounded-md text-xs font-bold border transition",
-                                activeDrillIdx === dIdx
-                                  ? "bg-[#0F766E] border-[#0F766E] text-white"
-                                  : ans
-                                  ? isRight
-                                    ? "bg-emerald-100 dark:bg-emerald-950/60 border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
-                                    : "bg-rose-100 dark:bg-rose-950/60 border-rose-500/40 text-rose-800 dark:text-rose-300"
-                                  : "bg-white dark:bg-slate-900 border-stone-300 dark:border-slate-700 text-stone-600 dark:text-slate-300"
-                              )}
-                            >
-                              {dIdx + 1}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div className="inline-flex rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-400/40 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                      Điểm ngữ pháp: {activeDrill.pattern_tag}
-                    </div>
-
-                    <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white font-hanzi leading-relaxed">
-                      {activeDrill.question}
-                    </p>
-
-                    <div className="space-y-2">
-                      {activeDrill.options.map((opt) => {
-                        const chosen = drillAnswers[activeDrill.drill_id];
-                        const isChosen = chosen === opt;
-                        const isCorrectOpt = opt === activeDrill.correct_answer;
-                        const answered = Boolean(chosen);
-
-                        return (
-                          <button
-                            key={opt}
-                            type="button"
-                            onClick={() =>
-                              setDrillAnswers((prev) => ({
-                                ...prev,
-                                [activeDrill.drill_id]: opt,
-                              }))
-                            }
-                            className={cn(
-                              "w-full rounded-md border px-3 py-2.5 text-left text-xs sm:text-sm font-semibold font-hanzi transition flex items-center justify-between gap-2",
-                              answered && isCorrectOpt
-                                ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200"
-                                : answered && isChosen && !isCorrectOpt
-                                ? "border-rose-500 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200"
-                                : "border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]"
-                            )}
-                          >
-                            <span>{opt}</span>
-                            {answered && isCorrectOpt && (
-                              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                            )}
-                            {answered && isChosen && !isCorrectOpt && (
-                              <XCircle className="h-4 w-4 text-rose-600 shrink-0" />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {drillAnswers[activeDrill.drill_id] && (
-                      <div
-                        className={cn(
-                          "rounded-lg border p-3 text-xs leading-relaxed",
-                          drillAnswers[activeDrill.drill_id] ===
-                            activeDrill.correct_answer
-                            ? "border-emerald-500/35 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200"
-                            : "border-rose-400/40 bg-rose-50 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200"
-                        )}
-                      >
-                        <strong>
-                          {drillAnswers[activeDrill.drill_id] ===
-                          activeDrill.correct_answer
-                            ? "Chính xác! "
-                            : "Chưa đúng. "}
-                        </strong>
-                        {activeDrill.explanation_vi}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Drill Footer Controls */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-stone-200 dark:border-slate-800">
-                    {drillsAnsweredCount > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDrillAnswers({});
-                          setActiveDrillIdx(0);
-                        }}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 dark:text-slate-400 hover:text-[#0F766E]"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        <span>Làm lại 3 câu</span>
-                      </button>
-                    ) : (
-                      <span className="text-[11px] text-stone-500 dark:text-slate-400">
-                        Chọn 1 đáp án để kiểm tra ngay
-                      </span>
-                    )}
-
-                    {activeDrillIdx < quickDrills.length - 1 ? (
-                      <button
-                        type="button"
-                        onClick={() => setActiveDrillIdx((i) => i + 1)}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#0F766E] bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-[#0F766E] dark:text-teal-300 hover:bg-teal-50 transition"
-                      >
-                        <span>Câu tiếp theo</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    ) : (
-                      primaryLesson && (
-                        <Link
-                          href={`/lesson?id=${primaryLesson.lesson_id}`}
-                          className="inline-flex items-center gap-1 rounded-md bg-[#0F766E] hover:bg-teal-800 px-3 py-1.5 text-xs font-bold text-white transition"
-                        >
-                          <span>Làm trọn bài (+{primaryLesson.xp_reward} XP)</span>
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
-                      )
-                    )}
-                  </div>
+              {/* RIGHT: Interactive Grammar & Listening Quick Drills (7 questions incl. audio drills) */}
+              {quickDrills.length > 0 && (
+                <div className="lg:col-span-5 flex flex-col">
+                  <GrammarQuickDrillsPanel
+                    drills={quickDrills}
+                    languageCode={activeLanguage}
+                    eyebrow="Luyện nhanh Ngữ pháp & Nghe tại chỗ"
+                    footerCtaHref={
+                      primaryLesson ? `/lesson?id=${primaryLesson.lesson_id}` : undefined
+                    }
+                    footerCtaLabel={
+                      primaryLesson
+                        ? `Làm trọn bài (+${primaryLesson.xp_reward} XP)`
+                        : undefined
+                    }
+                  />
                 </div>
               )}
             </div>
+
+            {/* Integrated Listening Dialogue Examples for Today's Grammar */}
+            {listeningExamples.length > 0 && (
+              <GrammarListeningPlayer
+                examples={listeningExamples}
+                languageCode={activeLanguage}
+                title={
+                  isZh
+                    ? `Ví dụ Nghe hội thoại ứng dụng Ngữ pháp Chặng ${plan?.current_unit_number ?? 1}`
+                    : "Listening Dialogue Examples for Today's Grammar"
+                }
+                subtitle="Bấm Nghe toàn bộ hoặc nghe từng câu ở tốc độ 0.75x / 1.0x — thử bật chế độ Ẩn chữ Hán để luyện phản xạ tai!"
+                showListeningLabLink
+              />
+            )}
           </div>
         </section>
       )}

@@ -159,9 +159,18 @@ export interface TodayGrammarPoint {
   examples: GrammarExampleItem[];
 }
 
+export interface GrammarListeningExample {
+  speaker: string;
+  hanzi: string;
+  pinyin: string;
+  meaning_vi: string;
+  grammar_note_vi: string;
+}
+
 export interface TodayGrammarDrill {
   drill_id: string;
   pattern_tag: string;
+  audio_text?: string;
   question: string;
   options: string[];
   correct_answer: string;
@@ -173,6 +182,7 @@ export interface TodayGrammarFocus {
   stage_label: string;
   tip_vi: string;
   grammar_points: TodayGrammarPoint[];
+  listening_examples?: GrammarListeningExample[];
   quick_drills: TodayGrammarDrill[];
   linked_grammar_lesson_id?: string | null;
   linked_grammar_lesson_title?: string | null;
@@ -360,6 +370,8 @@ export interface LessonDetail {
   unit_steps?: UnitStepNode[];
   practice_level_code?: string;
   grammar_spotlight?: TodayGrammarPoint[];
+  listening_examples?: GrammarListeningExample[];
+  extra_drills?: TodayGrammarDrill[];
   contents: LessonContentBlock[];
   exercises: ExercisePublic[];
   vocabulary_items: Array<{

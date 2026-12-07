@@ -146,14 +146,48 @@ export default function SmartListeningLabPage() {
     setQuizAnswers(sampleQuiz);
   };
 
+  const getListeningBucket = (t: ListeningTrackItem): string => {
+    const hsk2 = (t.hsk2_equivalent || "").toUpperCase();
+    const cat = (t.category || "").toUpperCase();
+    const combined = `${hsk2} ${cat} ${(t.level_code || "").toUpperCase()}`;
+    if (/LEVEL 1\b|LEVEL 1–|HSK 1\b/.test(hsk2) || /^HSK 1\b/.test(cat)) return "HSK1";
+    if (/LEVEL 2\b|LEVEL 2–/.test(hsk2) || /^HSK 2\b/.test(cat)) return "HSK2";
+    if (/LEVEL 3\b|LEVEL 3–/.test(hsk2) || /^HSK 3\b/.test(cat)) return "HSK3";
+    if (/LEVEL 4\b|LEVEL 4–/.test(hsk2) || /^HSK 4\b/.test(cat)) return "HSK4";
+    if (/LEVEL 5|LEVEL 6|HSK 5|HSK 6|BCT|BAND 5|BAND 6|BAND 7/.test(combined)) return "HSK5-6";
+    return "HSK1";
+  };
+
+  const levelCounts = {
+    HSK1: tracks.filter((t) => getListeningBucket(t) === "HSK1").length,
+    HSK2: tracks.filter((t) => getListeningBucket(t) === "HSK2").length,
+    HSK3: tracks.filter((t) => getListeningBucket(t) === "HSK3").length,
+    HSK4: tracks.filter((t) => getListeningBucket(t) === "HSK4").length,
+    "HSK5-6": tracks.filter((t) => getListeningBucket(t) === "HSK5-6").length,
+  };
+
   const filteredTracks = tracks.filter((t) => {
     if (trackLevelFilter === "ALL") return true;
-    const tag = `${t.level_code} ${t.hsk2_equivalent || ""} ${t.category}`.toUpperCase();
-    if (trackLevelFilter === "HSK1-2") return /BAND 1|BAND 2|HSK 1|HSK 2|LEVEL 1|LEVEL 2/.test(tag) && !/BAND 3|HSK 3|HSK 4/.test(tag);
-    if (trackLevelFilter === "HSK3-4") return /BAND 3|BAND 4|HSK 3|HSK 4|LEVEL 3|LEVEL 4/.test(tag);
-    if (trackLevelFilter === "HSK5-6") return /BAND 5|BAND 6|BAND 7|HSK 5|HSK 6|BCT|PODCAST|LEVEL 5|LEVEL 6/.test(tag);
-    return true;
+    return getListeningBucket(t) === trackLevelFilter;
   });
+
+  const handleSelectLevelFilter = (filterId: string) => {
+    setTrackLevelFilter(filterId);
+    const nextList =
+      filterId === "ALL"
+        ? tracks
+        : tracks.filter((t) => getListeningBucket(t) === filterId);
+    if (
+      nextList.length > 0 &&
+      (!selectedTrack || !nextList.some((t) => t.track_id === selectedTrack.track_id))
+    ) {
+      stopAudio();
+      setSelectedTrack(nextList[0]);
+      setDictationAnswers({});
+      setQuizAnswers({});
+      setDiagnosticResult(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -172,7 +206,7 @@ export default function SmartListeningLabPage() {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/60 border border-teal-600/25 text-[#0F766E] dark:text-teal-400 text-xs font-semibold">
               <Headphones className="w-3.5 h-3.5" />
-              <span>Luyện nghe hiểu &amp; Nhại giọng ({tracks.length} bài nghe)</span>
+              <span>Luyện nghe hiểu & Nhại giọng ({tracks.length} bài nghe)</span>
             </div>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
               {activeLanguage === "zh"
@@ -190,14 +224,16 @@ export default function SmartListeningLabPage() {
             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {[
                 { id: "ALL", label: `Tất cả (${tracks.length})` },
-                { id: "HSK1-2", label: "HSK 1–2" },
-                { id: "HSK3-4", label: "HSK 3–4" },
-                { id: "HSK5-6", label: "HSK 5–6 / BCT" },
+                { id: "HSK1", label: `HSK 1 (${levelCounts.HSK1})` },
+                { id: "HSK2", label: `HSK 2 (${levelCounts.HSK2})` },
+                { id: "HSK3", label: `HSK 3 (${levelCounts.HSK3})` },
+                { id: "HSK4", label: `HSK 4 (${levelCounts.HSK4})` },
+                { id: "HSK5-6", label: `HSK 5–6 (${levelCounts["HSK5-6"]})` },
               ].map((flt) => (
                 <button
                   key={flt.id}
                   type="button"
-                  onClick={() => setTrackLevelFilter(flt.id)}
+                  onClick={() => handleSelectLevelFilter(flt.id)}
                   className={`px-2.5 py-1.5 rounded-md text-xs font-semibold border transition ${
                     trackLevelFilter === flt.id
                       ? "bg-[#0F766E] text-white border-[#0F766E]"
@@ -212,7 +248,7 @@ export default function SmartListeningLabPage() {
         </div>
 
         {/* Track Selector Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2 pt-2 border-t border-stone-200/80 dark:border-slate-800 max-h-48 overflow-y-auto pr-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2 pt-2 border-t border-stone-200/80 dark:border-slate-800 max-h-60 overflow-y-auto pr-1">
           {filteredTracks.map((track, idx) => (
             <button
               key={track.track_id}

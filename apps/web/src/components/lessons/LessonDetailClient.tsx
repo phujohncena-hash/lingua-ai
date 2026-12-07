@@ -13,6 +13,7 @@ import {
   ChevronUp,
   ClipboardCheck,
   Eye,
+  Headphones,
   Lock,
   Play,
   RotateCcw,
@@ -29,6 +30,8 @@ import {
 import { cn, speakNativeAudio } from "@/lib/utils";
 import { useApp } from "@/context/app-context";
 import { IpaBadge } from "@/components/IpaBadge";
+import { GrammarListeningPlayer } from "@/components/lessons/GrammarListeningPlayer";
+import { GrammarQuickDrillsPanel } from "@/components/lessons/GrammarQuickDrillsPanel";
 
 const FRIENDLY_LEVEL_LABEL: Record<string, string> = {
   PINYIN: "Pinyin",
@@ -174,6 +177,8 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
 
   const practiceLevel = lesson.practice_level_code || "HSK2-1";
   const grammarSpotlight = lesson.grammar_spotlight || [];
+  const listeningExamples = lesson.listening_examples || [];
+  const extraDrills = lesson.extra_drills || [];
   const activeSpotlight =
     grammarSpotlight[
       Math.min(activeSpotlightIdx, Math.max(0, grammarSpotlight.length - 1))
@@ -357,19 +362,39 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
               </button>
             </div>
 
-            {activeExercise && (
-              <a
-                href="#lesson-quiz-section"
-                className="inline-flex items-center gap-1.5 rounded-md border border-teal-600/30 bg-teal-50 dark:bg-teal-950/40 px-3 py-1 text-xs font-bold text-[#0F766E] dark:text-teal-300 hover:bg-teal-100 transition"
-              >
-                <ClipboardCheck className="h-3.5 w-3.5" />
-                <span>
-                  {lesson.is_gatekeeper
-                    ? `Vào làm Bài Kiểm Tra (${totalQuestions} câu)`
-                    : `Xuống phần Bài tập (${totalQuestions} câu)`}
-                </span>
-              </a>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {listeningExamples.length > 0 && (
+                <a
+                  href="#lesson-listening-section"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
+                >
+                  <Headphones className="h-3.5 w-3.5 text-[#0F766E] dark:text-teal-400" />
+                  <span>Ví dụ Nghe ({listeningExamples.length} câu)</span>
+                </a>
+              )}
+              {extraDrills.length > 0 && (
+                <a
+                  href="#lesson-extra-drills"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/50 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-xs font-bold text-amber-800 dark:text-amber-300 hover:border-amber-500 transition"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>Luyện thêm (+{extraDrills.length} câu)</span>
+                </a>
+              )}
+              {activeExercise && (
+                <a
+                  href="#lesson-quiz-section"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-teal-600/30 bg-teal-50 dark:bg-teal-950/40 px-3 py-1 text-xs font-bold text-[#0F766E] dark:text-teal-300 hover:bg-teal-100 transition"
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  <span>
+                    {lesson.is_gatekeeper
+                      ? `Vào làm Bài Kiểm Tra (${totalQuestions} câu)`
+                      : `Bài tập chính (${totalQuestions} câu)`}
+                  </span>
+                </a>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -474,42 +499,60 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
             )}
 
             {activeSpotlight.examples.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {activeSpotlight.examples.map((ex, eIdx) => (
-                  <div
-                    key={eIdx}
-                    className="flex items-start justify-between gap-3 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3"
-                  >
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="text-base font-bold font-hanzi text-slate-900 dark:text-white">
-                        {ex.hanzi}
-                      </div>
-                      {showPhonetic && ex.pinyin && (
-                        <div className="text-xs font-mono text-[#0F766E] dark:text-teal-400">
-                          {ex.pinyin}
-                        </div>
-                      )}
-                      {showMeaningVi && ex.meaning_vi && (
-                        <div className="text-xs text-stone-600 dark:text-slate-400">
-                          → {ex.meaning_vi}
-                        </div>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        speakNativeAudio(ex.hanzi, lesson.language_code)
-                      }
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50"
-                      title="Nghe ví dụ"
+              <div className="space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                  Ví dụ áp dụng thực tế ({activeSpotlight.examples.length} câu — bấm loa để nghe)
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {activeSpotlight.examples.map((ex, eIdx) => (
+                    <div
+                      key={eIdx}
+                      className="flex items-start justify-between gap-3 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3"
                     >
-                      <Volume2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                ))}
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="text-base font-bold font-hanzi text-slate-900 dark:text-white">
+                          {ex.hanzi}
+                        </div>
+                        {showPhonetic && ex.pinyin && (
+                          <div className="text-xs font-mono text-[#0F766E] dark:text-teal-400">
+                            {ex.pinyin}
+                          </div>
+                        )}
+                        {showMeaningVi && ex.meaning_vi && (
+                          <div className="text-xs text-stone-600 dark:text-slate-400">
+                            → {ex.meaning_vi}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakNativeAudio(ex.hanzi, lesson.language_code)
+                        }
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50"
+                        title="Nghe ví dụ"
+                      >
+                        <Volume2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
+
+          {/* Listening Dialogue Examples right inside Grammar Spotlight */}
+          {listeningExamples.length > 0 && (
+            <div id="lesson-listening-section" className="pt-1">
+              <GrammarListeningPlayer
+                examples={listeningExamples}
+                languageCode={lesson.language_code}
+                title={`Ví dụ Nghe hội thoại ứng dụng Chặng ${lesson.unit_number ?? 1}`}
+                subtitle="Luyện nghe phản xạ thực tế: hỗ trợ tốc độ 0.75x / 1.0x, Nghe toàn bộ và Ẩn chữ Hán để rèn tai."
+                showListeningLabLink
+              />
+            </div>
+          )}
         </section>
       )}
 
@@ -1117,6 +1160,37 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                 )}
             </div>
           )}
+        </section>
+      )}
+
+      {/* Extra Interactive Grammar & Audio Listening Practice Bank (7 Instant-Graded Drills!) */}
+      {extraDrills.length > 0 && (
+        <section
+          id="lesson-extra-drills"
+          className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-none space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-slate-800 pb-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-400/40 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                <Headphones className="h-3.5 w-3.5" />
+                LUYỆN TẬP THÊM NGỮ PHÁP & NGHE CHẶNG {lesson.unit_number ?? 1}
+              </span>
+              <h2 className="mt-1 text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                Kho bài tập thực hành nhanh ({extraDrills.length} câu chấm tức thì — gồm câu luyện nghe)
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
+                Luyện thoải mái không giới hạn số lần để nhớ chắc mẫu câu trước hoặc sau khi nộp bài chính thức.
+              </p>
+            </div>
+          </div>
+
+          <GrammarQuickDrillsPanel
+            drills={extraDrills}
+            languageCode={lesson.language_code}
+            eyebrow={`Bộ bài tập mở rộng Chặng ${lesson.unit_number ?? 1}`}
+            footerCtaHref="/listening"
+            footerCtaLabel="Luyện nghe thêm (25 bài HSK 1–6)"
+          />
         </section>
       )}
 

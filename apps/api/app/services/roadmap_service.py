@@ -21,6 +21,7 @@ from app.schemas.curriculum import (
     ExercisePublicSchema,
     ExerciseQuestionPublicSchema,
     GrammarExampleItem,
+    GrammarListeningExample,
     LessonContentResponse,
     LessonDetailResponse,
     NextCheckpointInfo,
@@ -584,6 +585,10 @@ async def build_today_study_plan(
             )
             for gp in raw_grammar_pack.get("grammar_points", [])
         ],
+        listening_examples=[
+            GrammarListeningExample(**le)
+            for le in raw_grammar_pack.get("listening_examples", [])
+        ],
         quick_drills=[
             TodayGrammarDrill(**qd) for qd in raw_grammar_pack.get("quick_drills", [])
         ],
@@ -1034,6 +1039,13 @@ async def get_lesson_detail(
         )
         for gp in unit_grammar_pack.get("grammar_points", [])
     ]
+    listening_examples = [
+        GrammarListeningExample(**le)
+        for le in unit_grammar_pack.get("listening_examples", [])
+    ]
+    extra_drills = [
+        TodayGrammarDrill(**qd) for qd in unit_grammar_pack.get("quick_drills", [])
+    ]
 
     return LessonDetailResponse(
         id=lesson.id,
@@ -1065,6 +1077,8 @@ async def get_lesson_detail(
         unit_steps=unit_steps,
         practice_level_code=practice_level,
         grammar_spotlight=grammar_spotlight,
+        listening_examples=listening_examples,
+        extra_drills=extra_drills,
         contents=[
             LessonContentResponse.model_validate(c)
             for c in sorted(lesson.contents, key=lambda item: item.order_index)
