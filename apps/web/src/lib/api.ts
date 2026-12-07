@@ -14,6 +14,7 @@ import {
   PostSessionDiagnosticReport,
   ProcessVoiceTurnResponse,
   ReadingPassageItem,
+  RecordVocabPracticeResponse,
   RoadmapData,
   SubmitFSRSReviewResponse,
   SubmitLessonExerciseResponse,
@@ -25,6 +26,7 @@ import {
   SubmitWritingEvaluationResponse,
   SuggestedVocabCard,
   UserMe,
+  VocabPracticeSetResponse,
   VocabularyCatalogResponse,
   VoiceModeType,
   VoiceScenarioPreset,
@@ -399,6 +401,38 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(payload),
     });
+  },
+
+  async getVocabPracticeSet(params: {
+    lang: LanguageCode;
+    level?: string;
+    pack?: string;
+    count?: number;
+    mode?: "mixed" | "fill_blank" | "meaning_mc" | "hanzi_mc" | "typing";
+  }): Promise<VocabPracticeSetResponse> {
+    const qs = new URLSearchParams();
+    qs.set("lang", params.lang);
+    if (params.level) qs.set("level", params.level);
+    if (params.pack && params.pack !== "ALL") qs.set("pack", params.pack);
+    qs.set("count", String(params.count ?? 20));
+    if (params.mode) qs.set("mode", params.mode);
+    return apiFetch<VocabPracticeSetResponse>(
+      `/skills/vocabulary/practice-set?${qs.toString()}`
+    );
+  },
+
+  async recordVocabPractice(payload: {
+    language_code: LanguageCode;
+    session_type: "flashcard" | "quiz" | "match";
+    items: Array<{ vocabulary_id: string; known: boolean }>;
+  }): Promise<RecordVocabPracticeResponse> {
+    return apiFetch<RecordVocabPracticeResponse>(
+      "/skills/vocabulary/practice-record",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
   },
 
   // Phase 4: Adaptive Personalization, Placement Test & Mistake Remediation

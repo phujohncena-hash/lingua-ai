@@ -366,3 +366,74 @@ class EnrollVocabBatchResponse(BaseModel):
     already_enrolled_count: int
     total_in_fsrs: int
     status_message_vi: str
+
+
+# ==============================================================================
+# 5. RANDOM 20-WORD FLASHCARD & INTERACTIVE FILL-IN-THE-BLANK DRILL SCHEMAS
+# ==============================================================================
+class VocabPracticeWordItem(BaseModel):
+    vocabulary_id: uuid.UUID
+    language_code: Literal["en", "zh"]
+    term: str
+    phonetic: str
+    sino_vietnamese: str | None = None
+    part_of_speech: str
+    meaning_vi: str
+    meaning_en: str
+    example_target: str
+    example_phonetic: str
+    example_vi: str
+    level_tag: str
+    hsk2_level_tag: str | None = None
+    strokes: int | None = None
+    traditional: str | None = None
+    in_saved: bool = False
+
+
+class VocabPracticeDrillItem(BaseModel):
+    drill_id: str
+    vocabulary_id: uuid.UUID
+    drill_type: Literal["fill_blank", "meaning_mc", "hanzi_mc", "typing"]
+    prompt_label_vi: str
+    prompt_main: str
+    prompt_sub: str | None = None
+    audio_text: str | None = None
+    hint_vi: str | None = None
+    full_sentence: str | None = None
+    full_sentence_phonetic: str | None = None
+    full_sentence_vi: str | None = None
+    options: list[str] = Field(default_factory=list)
+    correct_answer: str
+    acceptable_answers: list[str] = Field(default_factory=list)
+    term: str
+    phonetic: str
+    sino_vietnamese: str | None = None
+    meaning_vi: str
+    explanation_vi: str
+
+
+class VocabPracticeSetResponse(BaseModel):
+    language_code: Literal["en", "zh"]
+    level_label: str
+    total_pool_size: int
+    words: list[VocabPracticeWordItem]
+    drills: list[VocabPracticeDrillItem]
+
+
+class RecordVocabPracticeItem(BaseModel):
+    vocabulary_id: uuid.UUID
+    known: bool
+
+
+class RecordVocabPracticeRequest(BaseModel):
+    language_code: Literal["en", "zh"] = "zh"
+    session_type: Literal["flashcard", "quiz", "match"] = "flashcard"
+    items: list[RecordVocabPracticeItem] = Field(default_factory=list)
+
+
+class RecordVocabPracticeResponse(BaseModel):
+    saved_count: int
+    known_count: int
+    xp_awarded: int
+    total_saved_words: int
+    message_vi: str

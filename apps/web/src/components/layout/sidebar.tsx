@@ -20,7 +20,7 @@ import { useApp } from "@/context/app-context";
 
 const NAV_ITEMS = [
   {
-    label: "Tổng quan",
+    label: "Trang chủ",
     href: "/",
     icon: Home,
   },
@@ -30,9 +30,14 @@ const NAV_ITEMS = [
     icon: Compass,
   },
   {
-    label: "Luyện nói tương tác",
-    href: "/speaking",
-    icon: Mic,
+    label: "Ôn từ & Flashcard",
+    href: "/vocabulary",
+    icon: BrainCircuit,
+  },
+  {
+    label: "Luyện đề thi thử",
+    href: "/exams",
+    icon: GraduationCap,
   },
   {
     label: "Luyện nghe",
@@ -45,19 +50,14 @@ const NAV_ITEMS = [
     icon: BookOpen,
   },
   {
-    label: "Luyện viết",
+    label: "Viết & Chữ Hán",
     href: "/writing",
     icon: PenTool,
   },
   {
-    label: "Sổ từ vựng",
-    href: "/vocabulary",
-    icon: BrainCircuit,
-  },
-  {
-    label: "Luyện thi thử",
-    href: "/exams",
-    icon: GraduationCap,
+    label: "Luyện nói AI",
+    href: "/speaking",
+    icon: Mic,
   },
   {
     label: "Tiến độ học",

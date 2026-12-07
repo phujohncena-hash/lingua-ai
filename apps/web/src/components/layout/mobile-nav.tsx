@@ -22,22 +22,22 @@ import { cn } from "@/lib/utils";
 import { useApp } from "@/context/app-context";
 
 const BOTTOM_NAV_ITEMS = [
-  { label: "Tổng quan", href: "/", icon: Home },
+  { label: "Trang chủ", href: "/", icon: Home },
   { label: "Lộ trình", href: "/roadmap", icon: Compass },
-  { label: "Luyện nói", href: "/speaking", icon: Mic },
   { label: "Từ vựng", href: "/vocabulary", icon: BrainCircuit },
   { label: "Luyện đề", href: "/exams", icon: GraduationCap },
+  { label: "Nói AI", href: "/speaking", icon: Mic },
 ];
 
 const ALL_NAV_ITEMS = [
-  { label: "Tổng quan", href: "/", icon: Home },
+  { label: "Trang chủ", href: "/", icon: Home },
   { label: "Lộ trình bài học", href: "/roadmap", icon: Compass },
-  { label: "Luyện nói tương tác", href: "/speaking", icon: Mic },
+  { label: "Ôn từ & Flashcard 20 từ", href: "/vocabulary", icon: BrainCircuit },
+  { label: "Luyện đề thi thử", href: "/exams", icon: GraduationCap },
   { label: "Luyện nghe", href: "/listening", icon: Headphones },
   { label: "Đọc hiểu", href: "/reading", icon: BookOpen },
-  { label: "Luyện viết", href: "/writing", icon: PenTool },
-  { label: "Sổ từ vựng HSK", href: "/vocabulary", icon: BrainCircuit },
-  { label: "Luyện thi thử", href: "/exams", icon: GraduationCap },
+  { label: "Viết & Chữ Hán", href: "/writing", icon: PenTool },
+  { label: "Luyện nói AI", href: "/speaking", icon: Mic },
   { label: "Tiến độ học", href: "/analytics", icon: BarChart3 },
 ];
 

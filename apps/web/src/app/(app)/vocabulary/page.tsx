@@ -1,122 +1,237 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ArrowRight,
   BookOpen,
-  Brain,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  Flame,
+  ClipboardCheck,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Keyboard,
   Layers,
-  Map,
   Plus,
-  RotateCw,
+  RotateCcw,
   Search,
+  Shuffle,
   Volume2,
+  XCircle,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
 import { apiClient } from "@/lib/api";
 import {
-  FSRSCardItem,
-  FSRSDeckOverviewResponse,
-  SubmitFSRSReviewResponse,
+  VocabPracticeDrillItem,
+  VocabPracticeSetResponse,
+  VocabPracticeWordItem,
   VocabularyCatalogItem,
   VocabularyCatalogResponse,
 } from "@/types";
 import { speakNativeAudio } from "@/lib/utils";
 import { IpaBadge } from "@/components/IpaBadge";
 
-type VocabTab = "catalog" | "flashcard";
+type MainTab = "flashcard" | "quiz" | "dictionary";
+type QuizSubMode = "mixed" | "fill_blank" | "meaning_mc" | "typing" | "match";
 
-export default function FSRSVocabularyPage() {
+interface LevelPreset {
+  id: string;
+  label: string;
+  level: string;
+  pack: string;
+}
+
+const ZH_LEVEL_PRESETS: LevelPreset[] = [
+  { id: "HSK2-1", label: "HSK 1", level: "HSK2-1", pack: "ALL" },
+  { id: "HSK2-2", label: "HSK 2", level: "HSK2-2", pack: "ALL" },
+  { id: "HSK2-3", label: "HSK 3", level: "HSK2-3", pack: "ALL" },
+  { id: "HSK2-4", label: "HSK 4", level: "HSK2-4", pack: "ALL" },
+  { id: "HSK2-5", label: "HSK 5", level: "HSK2-5", pack: "ALL" },
+  { id: "HSK2-6", label: "HSK 6", level: "HSK2-6", pack: "ALL" },
+  { id: "HSK3-L7-L9", label: "HSK 7–9", level: "HSK3-L7-L9", pack: "ALL" },
+  { id: "PACK:chengyu", label: "Thành ngữ", level: "ALL", pack: "chengyu" },
+  { id: "PACK:daily_spoken", label: "Khẩu ngữ", level: "ALL", pack: "daily_spoken" },
+  { id: "PACK:bct_business", label: "Thương mại", level: "ALL", pack: "bct_business" },
+  { id: "PACK:travel_cuisine", label: "Du lịch", level: "ALL", pack: "travel_cuisine" },
+  { id: "PACK:measure_words", label: "Lượng từ", level: "ALL", pack: "measure_words" },
+  { id: "SAVED", label: "Sổ đã lưu", level: "SAVED", pack: "ALL" },
+  { id: "ALL", label: "Ngẫu nhiên tất cả", level: "ALL", pack: "ALL" },
+];
+
+function normalizeAnswer(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\u4e00-\u9fff]/g, "");
+}
+
+function shortMeaning(meaning: string): string {
+  const clean = (meaning || "").trim();
+  if (clean.length <= 56) return clean;
+  const first = clean.split(/[;；]/)[0]?.trim() || clean;
+  return first.length <= 56 ? first : `${first.slice(0, 55)}…`;
+}
+
+export default function VocabularyStudioPage() {
   const { activeLanguage, isLoadingAuth, refreshUser } = useApp();
 
-  // Active tab: Full HSK Catalog vs FSRS Flashcard Review
-  const [activeTab, setActiveTab] = useState<VocabTab>("catalog");
+  // Main clean 3-tab structure
+  const [activeTab, setActiveTab] = useState<MainTab>("flashcard");
+  const [selectedPresetId, setSelectedPresetId] = useState<string>("HSK2-1");
+  const [quizSubMode, setQuizSubMode] = useState<QuizSubMode>("mixed");
 
-  // FSRS Review State
-  const [deck, setDeck] = useState<FSRSDeckOverviewResponse | null>(null);
-  const [deckLevelFilter, setDeckLevelFilter] = useState<string>("ALL");
-  const [loadingDeck, setLoadingDeck] = useState<boolean>(true);
-  const [currentIndex, setCurrentIndex] = useState<number>(0);
+  // Shared 20-word random practice set (powers BOTH Flashcard & Fill-in-Blank Quiz!)
+  const [practiceSet, setPracticeSet] = useState<VocabPracticeSetResponse | null>(null);
+  const [loadingPractice, setLoadingPractice] = useState<boolean>(true);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Flashcard state (20 random cards)
+  const [flashQueue, setFlashQueue] = useState<VocabPracticeWordItem[]>([]);
+  const [cardIndex, setCardIndex] = useState<number>(0);
   const [isFlipped, setIsFlipped] = useState<boolean>(false);
-  const [submittingRating, setSubmittingRating] = useState<boolean>(false);
-  const [lastReviewFeedback, setLastReviewFeedback] =
-    useState<SubmitFSRSReviewResponse | null>(null);
+  const [showPinyinFront, setShowPinyinFront] = useState<boolean>(true);
+  const [knownWordIds, setKnownWordIds] = useState<string[]>([]);
+  const [retryWords, setRetryWords] = useState<VocabPracticeWordItem[]>([]);
+  const [flashDone, setFlashDone] = useState<boolean>(false);
 
-  // Full HSK 1-9 / HSK 2.0 1-6 + Thematic Packs Catalog State
-  const [hskSystem, setHskSystem] = useState<"hsk3" | "hsk2">("hsk3");
-  const [selectedLevel, setSelectedLevel] = useState<string>("HSK3-L1");
-  const [selectedPack, setSelectedPack] = useState<string>("ALL");
+  // Quiz / Fill-in-the-Blank state
+  const [quizDrills, setQuizDrills] = useState<VocabPracticeDrillItem[]>([]);
+  const [quizIndex, setQuizIndex] = useState<number>(0);
+  const [selectedOption, setSelectedOption] = useState<string | null>(null);
+  const [typedAnswer, setTypedAnswer] = useState<string>("");
+  const [answerChecked, setAnswerChecked] = useState<boolean>(false);
+  const [answerIsCorrect, setAnswerIsCorrect] = useState<boolean>(false);
+  const [showQuizHint, setShowQuizHint] = useState<boolean>(false);
+  const [quizCorrectCount, setQuizCorrectCount] = useState<number>(0);
+  const [quizWrongDrills, setQuizWrongDrills] = useState<VocabPracticeDrillItem[]>([]);
+  const [quizResultsLog, setQuizResultsLog] = useState<
+    Array<{ vocabulary_id: string; known: boolean }>
+  >([]);
+  const [quizDone, setQuizDone] = useState<boolean>(false);
+
+  // Match Pairs (5-pair mini-game) state
+  const [matchRound, setMatchRound] = useState<number>(0);
+  const [selectedLeftId, setSelectedLeftId] = useState<string | null>(null);
+  const [matchedIds, setMatchedIds] = useState<string[]>([]);
+  const [wrongPairFlash, setWrongPairFlash] = useState<{ left: string; right: string } | null>(
+    null
+  );
+
+  // Dictionary (Tab 3) state
   const [searchInput, setSearchInput] = useState<string>("");
   const [searchApplied, setSearchApplied] = useState<string>("");
-  const [onlyInFsrs, setOnlyInFsrs] = useState<boolean>(false);
-  const [page, setPage] = useState<number>(1);
+  const [onlySaved, setOnlySaved] = useState<boolean>(false);
+  const [dictPage, setDictPage] = useState<number>(1);
   const [catalog, setCatalog] = useState<VocabularyCatalogResponse | null>(null);
   const [loadingCatalog, setLoadingCatalog] = useState<boolean>(false);
-  const [enrolling, setEnrolling] = useState<boolean>(false);
-  const [enrollToast, setEnrollToast] = useState<string | null>(null);
+  const [savingWordId, setSavingWordId] = useState<string | null>(null);
 
-  // Parse optional URL query params (?system=hsk2&level=HSK2-4&tab=catalog) when linked from /roadmap
+  const activePreset = useMemo(
+    () =>
+      ZH_LEVEL_PRESETS.find((p) => p.id === selectedPresetId) || ZH_LEVEL_PRESETS[0],
+    [selectedPresetId]
+  );
+
+  // Read optional URL params (?tab=quiz&level=HSK2-2)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
-    const qSys = sp.get("system");
+    const qTab = sp.get("tab") || sp.get("mode");
     const qLvl = sp.get("level");
-    const qTab = sp.get("tab");
-    if (qSys === "hsk2" || qSys === "hsk3") {
-      setHskSystem(qSys);
+    if (qTab === "quiz" || qTab === "flashcard" || qTab === "dictionary") {
+      setActiveTab(qTab);
+    } else if (qTab === "catalog") {
+      setActiveTab("dictionary");
     }
     if (qLvl) {
-      setSelectedLevel(qLvl);
-      if (qLvl.startsWith("HSK2-")) setHskSystem("hsk2");
-      if (qLvl.startsWith("HSK3-")) setHskSystem("hsk3");
-    }
-    if (qTab === "flashcard" || qTab === "catalog") {
-      setActiveTab(qTab);
+      const matched = ZH_LEVEL_PRESETS.find(
+        (p) => p.id === qLvl || p.level === qLvl
+      );
+      if (matched) setSelectedPresetId(matched.id);
     }
   }, []);
 
-  const loadDeck = useCallback(
-    async (levelOverride?: string) => {
+  const resetFlashState = (words: VocabPracticeWordItem[]) => {
+    setFlashQueue(words);
+    setCardIndex(0);
+    setIsFlipped(false);
+    setKnownWordIds([]);
+    setRetryWords([]);
+    setFlashDone(false);
+  };
+
+  const resetQuizState = (drills: VocabPracticeDrillItem[]) => {
+    setQuizDrills(drills);
+    setQuizIndex(0);
+    setSelectedOption(null);
+    setTypedAnswer("");
+    setAnswerChecked(false);
+    setAnswerIsCorrect(false);
+    setShowQuizHint(false);
+    setQuizCorrectCount(0);
+    setQuizWrongDrills([]);
+    setQuizResultsLog([]);
+    setQuizDone(false);
+  };
+
+  const loadRandomPracticeSet = useCallback(
+    async (modeOverride?: QuizSubMode) => {
       if (isLoadingAuth) return;
-      setLoadingDeck(true);
+      const effectiveMode = modeOverride ?? quizSubMode;
+      const apiMode = effectiveMode === "match" ? "mixed" : effectiveMode;
+      setLoadingPractice(true);
+      setToastMessage(null);
       try {
-        const res = await apiClient.getFSRSDeck(
-          activeLanguage,
-          levelOverride ?? deckLevelFilter
-        );
-        setDeck(res);
-        setCurrentIndex(0);
-        setIsFlipped(false);
+        const res = await apiClient.getVocabPracticeSet({
+          lang: activeLanguage,
+          level: activeLanguage === "zh" ? activePreset.level : "ALL",
+          pack: activeLanguage === "zh" ? activePreset.pack : "ALL",
+          count: 20,
+          mode: apiMode,
+        });
+        setPracticeSet(res);
+        resetFlashState(res.words);
+        resetQuizState(res.drills);
+        setMatchRound(0);
+        setSelectedLeftId(null);
+        setMatchedIds([]);
       } finally {
-        setLoadingDeck(false);
+        setLoadingPractice(false);
       }
     },
-    [activeLanguage, deckLevelFilter, isLoadingAuth]
+    [activeLanguage, activePreset.level, activePreset.pack, isLoadingAuth, quizSubMode]
   );
 
-  const loadCatalog = useCallback(async () => {
+  // Load 20 random words whenever language or preset changes
+  useEffect(() => {
     if (isLoadingAuth) return;
+    void loadRandomPracticeSet();
+  }, [activeLanguage, selectedPresetId, isLoadingAuth]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Load dictionary catalog only when Tab 3 is active
+  const loadDictionary = useCallback(async () => {
+    if (isLoadingAuth || activeTab !== "dictionary") return;
     setLoadingCatalog(true);
     try {
+      const isHsk2 = activePreset.level.startsWith("HSK2-");
+      const dictLevel =
+        activePreset.level === "SAVED" || activePreset.level === "HSK3-L7-L9"
+          ? activePreset.level === "HSK3-L7-L9"
+            ? "HSK3-L7"
+            : "ALL"
+          : activePreset.level;
       const res = await apiClient.getVocabularyCatalog({
         lang: activeLanguage,
-        system: hskSystem,
-        level:
-          activeLanguage === "zh"
-            ? selectedPack !== "ALL"
-              ? "ALL"
-              : selectedLevel
-            : "ALL",
-        pack: activeLanguage === "zh" ? selectedPack : "ALL",
+        system: isHsk2 ? "hsk2" : "hsk3",
+        level: activeLanguage === "zh" ? dictLevel : "ALL",
+        pack: activeLanguage === "zh" ? activePreset.pack : "ALL",
         search: searchApplied,
-        only_in_fsrs: onlyInFsrs,
-        page,
-        page_size: 36,
+        only_in_fsrs: onlySaved || activePreset.level === "SAVED",
+        page: dictPage,
+        page_size: 24,
       });
       setCatalog(res);
     } finally {
@@ -124,518 +239,1078 @@ export default function FSRSVocabularyPage() {
     }
   }, [
     activeLanguage,
-    hskSystem,
+    activePreset.level,
+    activePreset.pack,
+    activeTab,
+    dictPage,
     isLoadingAuth,
-    onlyInFsrs,
-    page,
+    onlySaved,
     searchApplied,
-    selectedLevel,
-    selectedPack,
   ]);
 
   useEffect(() => {
-    if (isLoadingAuth) return;
-    setLastReviewFeedback(null);
-    setEnrollToast(null);
-    if (activeLanguage === "en") {
-      setActiveTab("flashcard");
-    }
-    void loadDeck();
-  }, [activeLanguage, deckLevelFilter, isLoadingAuth, loadDeck]);
+    void loadDictionary();
+  }, [loadDictionary]);
 
-  useEffect(() => {
-    if (isLoadingAuth) return;
-    void loadCatalog();
-  }, [isLoadingAuth, loadCatalog]);
-
-  // Debounce search input smoothly
+  // Debounce dictionary search
   useEffect(() => {
     const t = window.setTimeout(() => {
-      setPage(1);
+      setDictPage(1);
       setSearchApplied(searchInput.trim());
-    }, 260);
+    }, 250);
     return () => window.clearTimeout(t);
   }, [searchInput]);
 
   const speakText = (text: string) => {
+    if (!text) return;
     speakNativeAudio(text, activeLanguage);
   };
 
-  const activeCard: FSRSCardItem | null =
-    deck && deck.cards.length > 0
-      ? deck.cards[currentIndex % deck.cards.length]
-      : null;
+  // ============================================================================
+  // FLASHCARD HANDLERS
+  // ============================================================================
+  const currentCard = flashQueue[cardIndex] || null;
 
-  const handleRateCard = async (rating: 1 | 2 | 3 | 4) => {
-    if (!activeCard) return;
-    setSubmittingRating(true);
-    try {
-      const res = await apiClient.submitFSRSReview({
-        user_vocabulary_id: activeCard.user_vocabulary_id,
-        rating,
-        review_duration_ms: 2600,
-      });
-      setLastReviewFeedback(res);
-      await loadDeck();
-      await loadCatalog();
-      await refreshUser();
-    } finally {
-      setSubmittingRating(false);
-    }
-  };
+  const handleFlashChoice = async (known: boolean) => {
+    if (!currentCard) return;
 
-  const handleEnrollBatch = async (count: number, levelOverride?: string) => {
-    setEnrolling(true);
-    setEnrollToast(null);
-    try {
-      const targetLevel =
-        levelOverride ??
-        (selectedPack !== "ALL" ? `PACK:${selectedPack}` : selectedLevel);
-      const res = await apiClient.enrollVocabularyBatch({
+    const nextKnown = known
+      ? Array.from(new Set([...knownWordIds, currentCard.vocabulary_id]))
+      : knownWordIds;
+    const nextRetry = !known
+      ? [...retryWords.filter((w) => w.vocabulary_id !== currentCard.vocabulary_id), currentCard]
+      : retryWords;
+
+    setKnownWordIds(nextKnown);
+    setRetryWords(nextRetry);
+
+    // Save silently in background
+    void apiClient
+      .recordVocabPractice({
         language_code: activeLanguage,
-        system: hskSystem,
-        level: targetLevel,
-        count,
-      });
-      setEnrollToast(res.status_message_vi);
-      await loadCatalog();
-      await loadDeck();
-      await refreshUser();
-    } finally {
-      setEnrolling(false);
+        session_type: "flashcard",
+        items: [{ vocabulary_id: currentCard.vocabulary_id, known }],
+      })
+      .then(() => refreshUser())
+      .catch(() => {});
+
+    if (cardIndex + 1 >= flashQueue.length) {
+      setFlashDone(true);
+      setIsFlipped(false);
+    } else {
+      setCardIndex((prev) => prev + 1);
+      setIsFlipped(false);
     }
   };
 
-  const handleEnrollSingleWord = async (item: VocabularyCatalogItem) => {
-    setEnrolling(true);
-    try {
-      const res = await apiClient.enrollVocabularyBatch({
-        language_code: activeLanguage,
-        vocabulary_ids: [item.vocabulary_id],
-      });
-      setEnrollToast(res.status_message_vi);
-      await loadCatalog();
-      await loadDeck();
-    } finally {
-      setEnrolling(false);
-    }
-  };
-
-  // Keyboard shortcuts for Flashcard mode (Space = Flip, 1-4 = Rate)
+  // Keyboard shortcuts for Flashcards (Space = flip, Left = Chưa nhớ, Right = Đã nhớ)
   useEffect(() => {
-    if (activeTab !== "flashcard" || !activeCard || submittingRating) return;
+    if (activeTab !== "flashcard" || flashDone || !currentCard) return;
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (e.code === "Space") {
         e.preventDefault();
         setIsFlipped((v) => !v);
-      } else if (e.key === "1") {
-        void handleRateCard(1);
-      } else if (e.key === "2") {
-        void handleRateCard(2);
-      } else if (e.key === "3") {
-        void handleRateCard(3);
-      } else if (e.key === "4") {
-        void handleRateCard(4);
+      } else if (e.key === "ArrowRight" || e.key === "2") {
+        void handleFlashChoice(true);
+      } else if (e.key === "ArrowLeft" || e.key === "1") {
+        void handleFlashChoice(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activeTab, activeCard, submittingRating]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeTab, flashDone, currentCard, cardIndex, knownWordIds, retryWords]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const activeLevelStats =
-    hskSystem === "hsk3"
-      ? catalog?.hsk3_level_stats || []
-      : catalog?.hsk2_level_stats || [];
+  // ============================================================================
+  // QUIZ / FILL-IN-BLANK HANDLERS
+  // ============================================================================
+  const currentDrill = quizDrills[quizIndex] || null;
 
-  if (loadingDeck && !deck && !catalog) {
-    return (
-      <div className="p-8 space-y-6">
-        <div className="h-28 rounded-2xl bg-slate-900/60 border border-slate-800 animate-pulse" />
-        <div className="h-96 rounded-2xl bg-slate-900/60 border border-slate-800 animate-pulse" />
-      </div>
-    );
-  }
+  const submitDrillCheck = (chosenValue: string) => {
+    if (!currentDrill || answerChecked) return;
+    let isRight = false;
+    if (currentDrill.drill_type === "typing") {
+      const normUser = normalizeAnswer(chosenValue);
+      isRight =
+        normUser.length > 0 &&
+        currentDrill.acceptable_answers.some(
+          (acc) => normalizeAnswer(acc) === normUser
+        );
+    } else {
+      isRight = chosenValue === currentDrill.correct_answer;
+    }
+
+    setSelectedOption(chosenValue);
+    setAnswerChecked(true);
+    setAnswerIsCorrect(isRight);
+    if (isRight) {
+      setQuizCorrectCount((c) => c + 1);
+    } else {
+      setQuizWrongDrills((prev) => [...prev, currentDrill]);
+    }
+    setQuizResultsLog((prev) => [
+      ...prev,
+      { vocabulary_id: currentDrill.vocabulary_id, known: isRight },
+    ]);
+
+    if (currentDrill.audio_text) {
+      speakText(currentDrill.audio_text);
+    }
+  };
+
+  const handleNextDrill = async () => {
+    if (quizIndex + 1 >= quizDrills.length) {
+      setQuizDone(true);
+      if (quizResultsLog.length > 0) {
+        try {
+          const res = await apiClient.recordVocabPractice({
+            language_code: activeLanguage,
+            session_type: "quiz",
+            items: quizResultsLog,
+          });
+          setToastMessage(res.message_vi);
+          await refreshUser();
+        } catch {
+          // ignore network error
+        }
+      }
+      return;
+    }
+    setQuizIndex((i) => i + 1);
+    setSelectedOption(null);
+    setTypedAnswer("");
+    setAnswerChecked(false);
+    setAnswerIsCorrect(false);
+    setShowQuizHint(false);
+  };
+
+  // ============================================================================
+  // MATCH PAIRS (5 PAIRS / ROUND) DERIVED DATA
+  // ============================================================================
+  const matchWords = practiceSet?.words || [];
+  const totalMatchRounds = Math.max(1, Math.ceil(matchWords.length / 5));
+  const roundWords = useMemo(
+    () => matchWords.slice(matchRound * 5, matchRound * 5 + 5),
+    [matchWords, matchRound]
+  );
+  const shuffledRightWords = useMemo(() => {
+    const arr = [...roundWords];
+    // Deterministic shuffle per round so cards don't jump on clicks
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+      const seed = (arr[i].term.charCodeAt(0) + matchRound * 7 + i * 13) % (i + 1);
+      [arr[i], arr[seed]] = [arr[seed], arr[i]];
+    }
+    return arr;
+  }, [roundWords, matchRound]);
+
+  const handleMatchRightClick = (rightWord: VocabPracticeWordItem) => {
+    if (!selectedLeftId || matchedIds.includes(rightWord.vocabulary_id)) return;
+    if (selectedLeftId === rightWord.vocabulary_id) {
+      const nextMatched = [...matchedIds, rightWord.vocabulary_id];
+      setMatchedIds(nextMatched);
+      setSelectedLeftId(null);
+      if (nextMatched.length === roundWords.length) {
+        void apiClient
+          .recordVocabPractice({
+            language_code: activeLanguage,
+            session_type: "match",
+            items: roundWords.map((w) => ({
+              vocabulary_id: w.vocabulary_id,
+              known: true,
+            })),
+          })
+          .then((res) => {
+            setToastMessage(res.message_vi);
+            return refreshUser();
+          })
+          .catch(() => {});
+      }
+    } else {
+      setWrongPairFlash({ left: selectedLeftId, right: rightWord.vocabulary_id });
+      window.setTimeout(() => setWrongPairFlash(null), 500);
+    }
+  };
+
+  // Dictionary save handler
+  const handleSaveWord = async (item: VocabularyCatalogItem) => {
+    setSavingWordId(item.vocabulary_id);
+    try {
+      await apiClient.enrollVocabularyBatch({
+        language_code: activeLanguage,
+        vocabulary_ids: [item.vocabulary_id],
+      });
+      setToastMessage(`Đã lưu từ "${item.term}" vào sổ ôn tập của bạn.`);
+      await loadDictionary();
+    } finally {
+      setSavingWordId(null);
+    }
+  };
 
   return (
-    <div className="p-5 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
-      {/* Header Banner */}
-      <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-none">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-teal-50 dark:bg-teal-950/50 border border-teal-600/25 text-[#0F766E] dark:text-teal-400 text-xs font-semibold">
-            <Brain className="w-3.5 h-3.5" />
-            {activeLanguage === "zh"
-              ? `Kho Trọn Bộ ${(catalog?.total_catalog_words || 12406).toLocaleString()} Từ Vựng HSK 1–9, Thành ngữ & BCT • FSRS v4.5`
-              : "Ghi nhớ ngắt quãng thông minh FSRS v4.5"}
+    <div className="max-w-5xl mx-auto space-y-5 pb-12">
+      {/* 1. CLEAN HEADER + 3 BIG FRIENDLY TABS */}
+      <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4 shadow-none">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
+              {activeLanguage === "zh"
+                ? "Ôn tập Từ vựng & Bài tập Tiếng Trung"
+                : "Ôn tập Từ vựng & Bài tập Tiếng Anh"}
+            </h1>
+            <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
+              {activeLanguage === "zh"
+                ? "Học 20 thẻ Flashcard ngẫu nhiên rồi làm ngay bài tập điền từ vào câu, chọn nghĩa, nghe gõ từ & ghép cặp."
+                : "Học 20 thẻ Flashcard ngẫu nhiên và làm bài tập điền từ vào câu."}
+            </p>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-            {activeLanguage === "zh"
-              ? "Kho Từ Vựng HSK Đầy Đủ (HSK 3.0 & HSK 2.0) + Chuyên Đề & Flashcard FSRS"
-              : "Sổ từ vựng & Flashcard Tiếng Anh"}
-          </h1>
-          <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-400 max-w-2xl">
-            {activeLanguage === "zh"
-              ? `Tổng hợp trọn bộ ${(catalog?.total_catalog_words || 12406).toLocaleString()} từ chuẩn HSK 3.0 (Cấp 1–9), HSK 2.0 (Cấp 1–6) & 5 bộ chuyên đề (Thành ngữ, Thương mại BCT, Khẩu ngữ, Du lịch, Lượng từ) đầy đủ 100% Hán-Việt, số nét chữ Hán, phồn thể và câu ví dụ thực tế.`
-              : "Ôn tập từ vựng chuẩn Cambridge/Oxford theo chu kỳ ghi nhớ khoa học FSRS v4.5."}
-          </p>
-        </div>
 
-        {/* Summary Metrics */}
-        <div className="grid grid-cols-3 gap-2.5 shrink-0">
-          <div className="px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 text-center">
-            <div className="text-[11px] font-medium text-stone-500 dark:text-slate-400 whitespace-nowrap">
-              Tổng kho HSK
-            </div>
-            <div className="text-lg sm:text-xl font-extrabold text-[#0F766E] dark:text-teal-400 whitespace-nowrap">
-              {(catalog?.total_catalog_words ?? deck?.total_cards ?? 0).toLocaleString()}
-            </div>
-          </div>
-          <div className="px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 text-center">
-            <div className="text-[11px] font-medium text-stone-500 dark:text-slate-400 whitespace-nowrap">
-              Đang ôn FSRS
-            </div>
-            <div className="text-lg sm:text-xl font-extrabold text-amber-600 dark:text-amber-400 whitespace-nowrap">
-              {deck?.total_cards ?? catalog?.enrolled_fsrs_total ?? 0}
-            </div>
-          </div>
-          <div className="px-3.5 py-2.5 rounded-xl bg-stone-50 dark:bg-slate-950 border border-stone-200 dark:border-slate-800 text-center">
-            <div className="text-[11px] font-medium text-stone-500 dark:text-slate-400 whitespace-nowrap">
-              Đến hạn hôm nay
-            </div>
-            <div className="text-lg sm:text-xl font-extrabold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-              {deck?.due_now_count ?? 0}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Mode Tabs + Shortcut to Roadmap */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1">
-          {activeLanguage === "zh" && (
-            <button
-              type="button"
-              onClick={() => setActiveTab("catalog")}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-                activeTab === "catalog"
-                  ? "bg-[#0F766E] text-white"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              Kho Trọn Bộ HSK ({(catalog?.total_catalog_words || 12406).toLocaleString()} từ)
-            </button>
-          )}
           <button
             type="button"
-            onClick={() => setActiveTab("flashcard")}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-              activeTab === "flashcard"
-                ? "bg-[#0F766E] text-white"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-            }`}
+            disabled={loadingPractice}
+            onClick={() => void loadRandomPracticeSet()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-white transition"
           >
-            <Brain className="w-3.5 h-3.5" />
-            Ôn Flashcard FSRS ({deck?.due_now_count ?? 0} thẻ đến hạn)
+            <Shuffle className="w-3.5 h-3.5" />
+            <span>{loadingPractice ? "Đang trộn..." : "Đổi 20 từ ngẫu nhiên mới"}</span>
           </button>
         </div>
 
-        {activeLanguage === "zh" && (
-          <Link
-            href="/roadmap"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
+        {/* 3 Main Clear Tabs */}
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab("flashcard")}
+            className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs sm:text-sm font-bold transition ${
+              activeTab === "flashcard"
+                ? "bg-[#0F766E] text-white border-[#0F766E]"
+                : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
+            }`}
           >
-            <Map className="w-3.5 h-3.5 text-[#0F766E] dark:text-teal-400" />
-            Xem Lộ Trình Đạt Cấp HSK →
-          </Link>
+            <Layers className="w-4 h-4 shrink-0" />
+            <span>Flashcard ({flashQueue.length || 20} từ)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("quiz")}
+            className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs sm:text-sm font-bold transition ${
+              activeTab === "quiz"
+                ? "bg-[#0F766E] text-white border-[#0F766E]"
+                : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
+            }`}
+          >
+            <ClipboardCheck className="w-4 h-4 shrink-0" />
+            <span>Bài tập Điền câu</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("dictionary")}
+            className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs sm:text-sm font-bold transition ${
+              activeTab === "dictionary"
+                ? "bg-[#0F766E] text-white border-[#0F766E]"
+                : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
+            }`}
+          >
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span>Tra kho từ</span>
+          </button>
+        </div>
+
+        {/* Simple 1-Row Level / Topic Picker (ZH) */}
+        {activeLanguage === "zh" && (
+          <div className="pt-2 border-t border-stone-200/80 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-bold text-stone-500 dark:text-slate-400 mr-1">
+              Chọn cấp / chủ đề:
+            </span>
+            {ZH_LEVEL_PRESETS.map((preset) => {
+              const active = selectedPresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPresetId(preset.id);
+                    setDictPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
+                    active
+                      ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-300 font-bold"
+                      : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-stone-300"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
         )}
       </div>
 
-      {/* Feedback Toasts */}
-      {enrollToast && (
-        <div className="rounded-xl bg-teal-50 dark:bg-teal-950/50 border border-teal-500/40 p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-teal-900 dark:text-teal-200">
-            <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-            <span>{enrollToast}</span>
-          </div>
+      {toastMessage && (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            {toastMessage}
+          </span>
           <button
             type="button"
-            onClick={() => setActiveTab("flashcard")}
-            className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 text-white text-xs font-bold transition"
+            onClick={() => setToastMessage(null)}
+            className="text-[11px] underline"
           >
-            Ôn Flashcard ngay →
+            Đóng
           </button>
         </div>
       )}
 
-      {lastReviewFeedback && activeTab === "flashcard" && (
-        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/40 p-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 text-xs text-emerald-900 dark:text-emerald-200">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{lastReviewFeedback.scheduler_message_vi}</span>
-          </div>
-          <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold shrink-0">
-            +{lastReviewFeedback.xp_awarded} XP
-          </span>
+      {/* ==================================================================== */}
+      {/* TAB 1: CLEAN 20-WORD RANDOM FLASHCARDS                               */}
+      {/* ==================================================================== */}
+      {activeTab === "flashcard" && (
+        <div className="space-y-4">
+          {loadingPractice ? (
+            <div className="h-80 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 animate-pulse" />
+          ) : flashDone ? (
+            <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center space-y-5 max-w-2xl mx-auto">
+              <div className="inline-flex h-14 w-14 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="w-8 h-8" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                  Hoàn thành lượt Flashcard ({practiceSet?.level_label})!
+                </h2>
+                <p className="text-sm text-stone-600 dark:text-slate-300">
+                  Bạn đã nhớ{" "}
+                  <strong className="text-[#0F766E] dark:text-teal-400">
+                    {knownWordIds.length}/{flashQueue.length}
+                  </strong>{" "}
+                  từ. {retryWords.length > 0 ? `Còn ${retryWords.length} từ cần xem lại.` : "Xuất sắc!"}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("quiz");
+                    setQuizSubMode("mixed");
+                    if (practiceSet) resetQuizState(practiceSet.drills);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-4 py-2.5 text-xs font-bold text-white transition"
+                >
+                  <ClipboardCheck className="w-4 h-4" />
+                  Làm bài tập Điền câu cho 20 từ này
+                </button>
+
+                {retryWords.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => resetFlashState(retryWords)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-300 transition"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    Ôn lại {retryWords.length} từ chưa nhớ
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => void loadRandomPracticeSet()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
+                >
+                  <Shuffle className="w-4 h-4" />
+                  Đổi 20 từ ngẫu nhiên mới
+                </button>
+              </div>
+            </div>
+          ) : currentCard ? (
+            <div className="max-w-2xl mx-auto space-y-4">
+              {/* Progress Bar & Pinyin Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-3 font-semibold text-slate-700 dark:text-slate-300">
+                  <span className="font-bold text-[#0F766E] dark:text-teal-400">
+                    Thẻ {cardIndex + 1} / {flashQueue.length}
+                  </span>
+                  <span className="text-emerald-700 dark:text-emerald-400">
+                    Đã nhớ: {knownWordIds.length}
+                  </span>
+                  {retryWords.length > 0 && (
+                    <span className="text-amber-700 dark:text-amber-400">
+                      Ôn lại: {retryWords.length}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPinyinFront((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    {showPinyinFront ? (
+                      <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
+                    ) : (
+                      <EyeOff className="w-3.5 h-3.5 text-stone-400" />
+                    )}
+                    <span>{activeLanguage === "zh" ? "Hiện Pinyin mặt trước" : "Hiện IPA"}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="h-2 w-full rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-[#0F766E] transition-all duration-300"
+                  style={{
+                    width: `${Math.round(((cardIndex + 1) / Math.max(1, flashQueue.length)) * 100)}%`,
+                  }}
+                />
+              </div>
+
+              {/* Main Flashcard */}
+              <div
+                onClick={() => setIsFlipped((v) => !v)}
+                className="cursor-pointer select-none rounded-xl border-2 border-stone-200 dark:border-slate-800 hover:border-[#0F766E] bg-white dark:bg-slate-900 p-6 sm:p-8 min-h-[320px] flex flex-col items-center justify-center text-center transition space-y-5"
+              >
+                {/* Level tag + Audio button */}
+                <div className="flex items-center justify-between w-full text-xs">
+                  <span className="px-2.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-300 font-bold">
+                    {currentCard.hsk2_level_tag || currentCard.level_tag}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      speakText(currentCard.term);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 hover:border-[#0F766E] px-3 py-1.5 text-xs font-semibold text-[#0F766E] dark:text-teal-300 transition"
+                  >
+                    <Volume2 className="w-4 h-4" />
+                    <span>Nghe phát âm</span>
+                  </button>
+                </div>
+
+                {/* Main Big Word */}
+                <div className="space-y-2 py-2">
+                  <div
+                    className={`${
+                      activeLanguage === "zh"
+                        ? "text-5xl sm:text-6xl font-hanzi"
+                        : "text-4xl sm:text-5xl"
+                    } font-bold text-slate-900 dark:text-white tracking-wide`}
+                  >
+                    {currentCard.term}
+                  </div>
+
+                  {(showPinyinFront || isFlipped) && currentCard.phonetic && (
+                    <div className="pt-1">
+                      {activeLanguage === "en" ? (
+                        <IpaBadge phonetic={currentCard.phonetic} language="en" size="md" />
+                      ) : (
+                        <span className="text-lg font-mono font-semibold text-[#0F766E] dark:text-teal-400">
+                          {currentCard.phonetic}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Flipped Back Side: Meaning + Example */}
+                {isFlipped ? (
+                  <div className="w-full space-y-4 pt-4 border-t border-stone-200 dark:border-slate-800">
+                    <div className="space-y-1.5">
+                      <div className="text-xl sm:text-2xl font-bold text-[#0F766E] dark:text-teal-300">
+                        {currentCard.meaning_vi}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+                        {currentCard.sino_vietnamese && (
+                          <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 border border-amber-500/30 text-amber-800 dark:text-amber-300 font-bold">
+                            Hán-Việt: {currentCard.sino_vietnamese}
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-medium">
+                          {currentCard.part_of_speech}
+                        </span>
+                        {currentCard.strokes && currentCard.strokes > 0 && (
+                          <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300">
+                            {currentCard.strokes} nét
+                          </span>
+                        )}
+                        {currentCard.traditional && (
+                          <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-hanzi">
+                            Phồn thể: {currentCard.traditional}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {currentCard.example_target && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-slate-950 p-3.5 text-left space-y-1"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="text-base font-hanzi font-semibold text-slate-900 dark:text-white leading-relaxed">
+                            {currentCard.example_target}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => speakText(currentCard.example_target)}
+                            className="p-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 shrink-0"
+                            title="Nghe câu ví dụ"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        {currentCard.example_phonetic && (
+                          <div className="text-xs font-mono text-stone-500 dark:text-slate-400">
+                            {currentCard.example_phonetic}
+                          </div>
+                        )}
+                        {currentCard.example_vi && (
+                          <div className="text-xs text-slate-700 dark:text-slate-300">
+                            → {currentCard.example_vi.replace("[EN] ", "")}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-stone-400 dark:text-slate-500 pt-2">
+                    Chạm vào thẻ (hoặc bấm phím <strong>Space</strong>) để lật xem nghĩa & câu ví dụ
+                  </p>
+                )}
+              </div>
+
+              {/* 2 Simple Clear Action Buttons */}
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => void handleFlashChoice(false)}
+                  className="py-3.5 px-4 rounded-xl border-2 border-amber-400/70 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/30 dark:hover:bg-amber-950/50 text-amber-900 dark:text-amber-200 font-bold text-sm flex items-center justify-center gap-2 transition"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Chưa nhớ (Ôn lại)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleFlashChoice(true)}
+                  className="py-3.5 px-4 rounded-xl bg-[#0F766E] hover:bg-teal-800 text-white font-bold text-sm flex items-center justify-center gap-2 transition"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Đã nhớ ✓</span>
+                </button>
+              </div>
+
+              {/* Quick jump to Quiz anytime */}
+              <div className="flex items-center justify-between text-xs text-stone-500 dark:text-slate-400 pt-1">
+                <span>Phím tắt: Space lật thẻ • ← Chưa nhớ • → Đã nhớ</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("quiz")}
+                  className="font-bold text-[#0F766E] dark:text-teal-400 hover:underline"
+                >
+                  Chuyển sang Bài tập Điền câu →
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-stone-500">
+              Chưa có từ vựng trong mục này. Hãy chọn cấp HSK khác!
+            </div>
+          )}
         </div>
       )}
 
       {/* ==================================================================== */}
-      {/* TAB 1: FULL HSK 1-9 / HSK 2.0 1-6 VOCABULARY CATALOG                 */}
+      {/* TAB 2: INTERACTIVE FILL-IN-THE-BLANK, QUIZ, TYPING & MATCHING        */}
       {/* ==================================================================== */}
-      {activeTab === "catalog" && activeLanguage === "zh" && (
-        <div className="space-y-5">
-          {/* System Switcher (HSK 3.0 vs HSK 2.0) + Level Progress Cards */}
-          <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
+      {activeTab === "quiz" && (
+        <div className="space-y-4">
+          {/* Sub-mode Selector Bar */}
+          <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "mixed", label: "Trộn đủ dạng (Khuyên dùng)" },
+                  { id: "fill_blank", label: "Điền từ vào câu (填空)" },
+                  { id: "meaning_mc", label: "Chọn nghĩa đúng" },
+                  { id: "typing", label: "Nghe & Gõ từ" },
+                  { id: "match", label: "Ghép cặp 5 từ" },
+                ] as Array<{ id: QuizSubMode; label: string }>
+              ).map((m) => (
                 <button
+                  key={m.id}
                   type="button"
                   onClick={() => {
-                    setHskSystem("hsk3");
-                    setSelectedPack("ALL");
-                    setSelectedLevel("HSK3-L1");
-                    setPage(1);
+                    setQuizSubMode(m.id);
+                    if (m.id === "match") {
+                      setMatchRound(0);
+                      setSelectedLeftId(null);
+                      setMatchedIds([]);
+                    } else {
+                      void loadRandomPracticeSet(m.id);
+                    }
                   }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${
-                    hskSystem === "hsk3" && selectedPack === "ALL"
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                    quizSubMode === m.id
                       ? "bg-[#0F766E] text-white border-[#0F766E]"
-                      : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
+                      : "bg-[#FAF9F5] dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
                   }`}
                 >
-                  Hệ HSK 3.0 Chuẩn Mới (9 Cấp • {(catalog?.total_catalog_words || 12406).toLocaleString()} từ)
+                  {m.label}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHskSystem("hsk2");
-                    setSelectedPack("ALL");
-                    setSelectedLevel("HSK2-1");
-                    setPage(1);
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${
-                    hskSystem === "hsk2" && selectedPack === "ALL"
-                      ? "bg-amber-600 text-white border-amber-600"
-                      : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
-                  }`}
-                >
-                  Hệ HSK 2.0 Hiện Hành (6 Cấp • ~5.000 từ)
-                </button>
-              </div>
-
-              {/* Batch Enroll Action Buttons for Selected Level or Pack */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-bold text-stone-500 dark:text-slate-400 mr-1">
-                  Nạp nhanh vào FSRS:
-                </span>
-                {[20, 50, 100].map((cnt) => (
-                  <button
-                    key={cnt}
-                    type="button"
-                    disabled={enrolling}
-                    onClick={() => void handleEnrollBatch(cnt)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-bold transition"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    +{cnt} từ {selectedPack !== "ALL" ? "bộ chuyên đề" : selectedLevel === "ALL" ? "HSK" : selectedLevel}
-                  </button>
-                ))}
-              </div>
+              ))}
             </div>
+          </div>
 
-            {/* Thematic Enriched Vocabulary Packs Bar */}
-            {catalog?.thematic_pack_stats && catalog.thematic_pack_stats.length > 0 && (
-              <div className="pt-2 border-t border-stone-200/80 dark:border-slate-800 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-                    Bộ từ vựng Chuyên đề Mở rộng (Thành ngữ • BCT • Khẩu ngữ • Du lịch • Lượng từ)
-                  </span>
-                  {selectedPack !== "ALL" && (
-                    <button
-                      type="button"
-                      disabled={enrolling}
-                      onClick={() => void handleEnrollBatch(60, `PACK:${selectedPack}`)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition"
-                    >
-                      <Plus className="w-3 h-3" />
-                      Nạp toàn bộ chuyên đề này vào FSRS
-                    </button>
-                  )}
+          {loadingPractice ? (
+            <div className="h-80 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 animate-pulse" />
+          ) : quizSubMode === "match" ? (
+            /* -------- MATCH PAIRS GAME (5 PAIRS / ROUND) -------- */
+            <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Ghép cặp Từ tiếng Trung ↔ Nghĩa tiếng Việt (Vòng {matchRound + 1}/{totalMatchRounds})
+                  </h2>
+                  <p className="text-xs text-stone-500 dark:text-slate-400">
+                    Bấm 1 từ ở cột trái rồi bấm nghĩa tương ứng ở cột phải.
+                  </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedPack("ALL");
-                      setPage(1);
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                      selectedPack === "ALL"
-                        ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-300"
-                        : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-stone-300"
-                    }`}
-                  >
-                    Tất cả theo cấp HSK
-                  </button>
-                  {catalog.thematic_pack_stats.map((pk) => {
-                    const active = selectedPack === pk.level_code;
+                <span className="text-xs font-bold text-[#0F766E] dark:text-teal-400">
+                  Đã ghép: {matchedIds.length}/{roundWords.length}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Left Column: Hanzi + Pinyin */}
+                <div className="space-y-2.5">
+                  {roundWords.map((w) => {
+                    const done = matchedIds.includes(w.vocabulary_id);
+                    const picked = selectedLeftId === w.vocabulary_id;
+                    const isWrong = wrongPairFlash?.left === w.vocabulary_id;
                     return (
                       <button
-                        key={pk.level_code}
+                        key={w.vocabulary_id}
                         type="button"
+                        disabled={done}
                         onClick={() => {
-                          setSelectedPack(pk.level_code);
-                          setSelectedLevel("ALL");
-                          setPage(1);
+                          setSelectedLeftId(w.vocabulary_id);
+                          speakText(w.term);
                         }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition inline-flex items-center gap-1.5 ${
-                          active
-                            ? "bg-[#0F766E] text-white border-[#0F766E]"
-                            : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
+                        className={`w-full text-left p-3.5 rounded-lg border-2 transition flex items-center justify-between ${
+                          done
+                            ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-400 text-emerald-800 dark:text-emerald-300 opacity-75"
+                            : isWrong
+                            ? "bg-rose-50 dark:bg-rose-950/40 border-rose-500 text-rose-800"
+                            : picked
+                            ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-200"
+                            : "bg-[#FAF9F5] dark:bg-slate-950 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
                         }`}
                       >
-                        <span>{pk.label_vi}</span>
-                        <span
-                          className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                            active
-                              ? "bg-white/20 text-white"
-                              : "bg-stone-200/80 dark:bg-slate-800 text-stone-600 dark:text-slate-400"
-                          }`}
-                        >
-                          {pk.total_words}
-                        </span>
+                        <div>
+                          <span className="text-xl font-bold font-hanzi text-slate-900 dark:text-white">
+                            {w.term}
+                          </span>
+                          <span className="ml-2 text-xs font-mono text-stone-500 dark:text-slate-400">
+                            {w.phonetic}
+                          </span>
+                        </div>
+                        {done ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <Volume2 className="w-4 h-4 text-stone-400" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Right Column: Shuffled Vietnamese Meanings */}
+                <div className="space-y-2.5">
+                  {shuffledRightWords.map((w) => {
+                    const done = matchedIds.includes(w.vocabulary_id);
+                    const isWrong = wrongPairFlash?.right === w.vocabulary_id;
+                    return (
+                      <button
+                        key={`r_${w.vocabulary_id}`}
+                        type="button"
+                        disabled={done}
+                        onClick={() => handleMatchRightClick(w)}
+                        className={`w-full text-left p-3.5 rounded-lg border-2 text-sm font-semibold transition min-h-[60px] flex items-center justify-between ${
+                          done
+                            ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-400 text-emerald-800 dark:text-emerald-300 opacity-75"
+                            : isWrong
+                            ? "bg-rose-50 dark:bg-rose-950/40 border-rose-500 text-rose-800"
+                            : "bg-white dark:bg-slate-900 border-stone-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]"
+                        }`}
+                      >
+                        <span>{shortMeaning(w.meaning_vi)}</span>
+                        {done && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />}
                       </button>
                     );
                   })}
                 </div>
               </div>
-            )}
 
-            {/* Level Selector Grid with Progress Bars */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedPack("ALL");
-                  setSelectedLevel("ALL");
-                  setPage(1);
-                }}
-                className={`p-3 rounded-xl border text-left transition ${
-                  selectedLevel === "ALL" && selectedPack === "ALL"
-                    ? "bg-teal-50/80 dark:bg-teal-950/50 border-[#0F766E]"
-                    : "bg-stone-50 dark:bg-slate-950/70 border-stone-200 dark:border-slate-800 hover:border-stone-300"
-                }`}
-              >
-                <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                  Tất cả cấp độ
+              {roundWords.length > 0 && matchedIds.length === roundWords.length && (
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 dark:border-slate-800">
+                  <span className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                    Tuyệt vời! Bạn đã ghép đúng cả 5 cặp vòng {matchRound + 1}!
+                  </span>
+                  {matchRound + 1 < totalMatchRounds ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMatchRound((r) => r + 1);
+                        setSelectedLeftId(null);
+                        setMatchedIds([]);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-4 py-2 text-xs font-bold text-white"
+                    >
+                      <span>Sang vòng {matchRound + 2}/{totalMatchRounds}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void loadRandomPracticeSet()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-4 py-2 text-xs font-bold text-white"
+                    >
+                      <Shuffle className="w-4 h-4" />
+                      <span>Chơi bộ 20 từ mới</span>
+                    </button>
+                  )}
                 </div>
-                <div className="text-[11px] text-stone-500 dark:text-slate-400 mt-0.5">
-                  {hskSystem === "hsk3"
-                    ? `${(catalog?.total_catalog_words || 12406).toLocaleString()} từ`
-                    : `${activeLevelStats.reduce((a, b) => a + b.total_words, 0).toLocaleString()} từ`}
-                </div>
-              </button>
+              )}
+            </div>
+          ) : quizDone ? (
+            /* -------- END OF QUIZ SUMMARY -------- */
+            <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center space-y-5 max-w-2xl mx-auto">
+              <div className="inline-flex h-14 w-14 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-400">
+                <CheckCircle2 className="w-8 h-8" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                  Hoàn thành bài ôn luyện ({practiceSet?.level_label})!
+                </h2>
+                <p className="text-base font-bold text-[#0F766E] dark:text-teal-400">
+                  Kết quả: {quizCorrectCount} / {quizDrills.length} câu đúng (
+                  {Math.round((quizCorrectCount / Math.max(1, quizDrills.length)) * 100)}%)
+                </p>
+              </div>
 
-              {activeLevelStats.map((st) => {
-                const isSelected = selectedLevel === st.level_code && selectedPack === "ALL";
-                const pct =
-                  st.total_words > 0
-                    ? Math.min(100, Math.round((st.enrolled_in_fsrs / st.total_words) * 100))
-                    : 0;
-                return (
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                {quizWrongDrills.length > 0 && (
                   <button
-                    key={st.level_code}
                     type="button"
-                    onClick={() => {
-                      setSelectedPack("ALL");
-                      setSelectedLevel(st.level_code);
-                      setPage(1);
-                    }}
-                    className={`p-3 rounded-xl border text-left transition space-y-1.5 ${
-                      isSelected
-                        ? "bg-teal-50/80 dark:bg-teal-950/50 border-[#0F766E] ring-1 ring-[#0F766E]/30"
-                        : "bg-stone-50 dark:bg-slate-950/70 border-stone-200 dark:border-slate-800 hover:border-stone-300"
-                    }`}
+                    onClick={() => resetQuizState(quizWrongDrills)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-300"
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                        {st.label_vi}
-                      </span>
-                      <span className="text-[10px] font-mono font-bold text-[#0F766E] dark:text-teal-400">
-                        {st.total_words.toLocaleString()}
-                      </span>
+                    <RotateCcw className="w-4 h-4" />
+                    Làm lại {quizWrongDrills.length} câu làm sai
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void loadRandomPracticeSet()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-4 py-2.5 text-xs font-bold text-white"
+                >
+                  <Shuffle className="w-4 h-4" />
+                  Làm bộ 20 câu mới
+                </button>
+              </div>
+            </div>
+          ) : currentDrill ? (
+            /* -------- ACTIVE QUESTION CARD (FILL-BLANK / MC / TYPING) -------- */
+            <div className="max-w-2xl mx-auto space-y-4">
+              <div className="flex items-center justify-between text-xs font-semibold">
+                <span className="text-[#0F766E] dark:text-teal-400 font-bold">
+                  Câu {quizIndex + 1} / {quizDrills.length}
+                </span>
+                <span className="text-emerald-700 dark:text-emerald-400">
+                  Đúng: {quizCorrectCount} câu
+                </span>
+              </div>
+
+              <div className="h-2 w-full rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-[#0F766E] transition-all duration-300"
+                  style={{
+                    width: `${Math.round(((quizIndex + 1) / Math.max(1, quizDrills.length)) * 100)}%`,
+                  }}
+                />
+              </div>
+
+              <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+                {/* Question type label + Audio + Hint toggle */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="px-2.5 py-1 rounded-md bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-300 text-xs font-bold">
+                    {currentDrill.prompt_label_vi}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {currentDrill.audio_text && (
+                      <button
+                        type="button"
+                        onClick={() => speakText(currentDrill.audio_text || currentDrill.term)}
+                        className="inline-flex items-center gap-1 rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-[#0F766E] dark:text-teal-300"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>Nghe</span>
+                      </button>
+                    )}
+                    {currentDrill.hint_vi && (
+                      <button
+                        type="button"
+                        onClick={() => setShowQuizHint((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-stone-600 dark:text-slate-300"
+                      >
+                        <HelpCircle className="w-3.5 h-3.5" />
+                        <span>Gợi ý</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Main Prompt (Big legible sentence with highlighted blank or big Hanzi) */}
+                <div className="rounded-xl bg-[#FAF9F5] dark:bg-slate-950 border border-stone-200 dark:border-slate-800 p-5 space-y-2 text-center">
+                  {currentDrill.drill_type === "fill_blank" ||
+                  (currentDrill.drill_type === "typing" &&
+                    currentDrill.prompt_main.includes("_____")) ? (
+                    <div className="text-xl sm:text-2xl font-hanzi font-bold text-slate-900 dark:text-white leading-relaxed">
+                      {currentDrill.prompt_main.split("_____").map((part, idx, arr) => (
+                        <React.Fragment key={idx}>
+                          {part}
+                          {idx < arr.length - 1 && (
+                            <span
+                              className={`inline-block mx-1 px-3 py-0.5 rounded-md border-b-2 ${
+                                answerChecked
+                                  ? answerIsCorrect
+                                    ? "bg-emerald-100 dark:bg-emerald-950/60 border-emerald-600 text-emerald-800 dark:text-emerald-300"
+                                    : "bg-rose-100 dark:bg-rose-950/60 border-rose-600 text-rose-800 dark:text-rose-300"
+                                  : "bg-teal-50 dark:bg-teal-950/50 border-[#0F766E] text-[#0F766E] dark:text-teal-300"
+                              }`}
+                            >
+                              {answerChecked ? currentDrill.term : " _____ "}
+                            </span>
+                          )}
+                        </React.Fragment>
+                      ))}
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden">
-                      <div
-                        className="h-full bg-[#0F766E] dark:bg-teal-400 rounded-full transition-all"
-                        style={{ width: `${pct}%` }}
+                  ) : currentDrill.drill_type === "meaning_mc" ? (
+                    <div className="text-4xl sm:text-5xl font-hanzi font-bold text-slate-900 dark:text-white py-2">
+                      {currentDrill.prompt_main}
+                    </div>
+                  ) : (
+                    <div className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white py-1">
+                      {currentDrill.prompt_main}
+                    </div>
+                  )}
+
+                  {currentDrill.prompt_sub && (
+                    <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-300">
+                      {currentDrill.prompt_sub}
+                    </p>
+                  )}
+
+                  {showQuizHint && currentDrill.hint_vi && (
+                    <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-300/60 rounded-md px-3 py-1.5 inline-block mt-1">
+                      {currentDrill.hint_vi}
+                    </p>
+                  )}
+                </div>
+
+                {/* Answer Area: Typing vs Multiple Choice */}
+                {currentDrill.drill_type === "typing" ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (answerChecked) {
+                        void handleNextDrill();
+                      } else if (typedAnswer.trim()) {
+                        submitDrillCheck(typedAnswer);
+                      }
+                    }}
+                    className="space-y-3"
+                  >
+                    <div className="relative">
+                      <Keyboard className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        autoFocus
+                        disabled={answerChecked}
+                        value={typedAnswer}
+                        onChange={(e) => setTypedAnswer(e.target.value)}
+                        placeholder={
+                          activeLanguage === "zh"
+                            ? "Gõ chữ Hán (VD: 学习) hoặc Pinyin (VD: xuexi)..."
+                            : "Gõ từ tiếng Anh..."
+                        }
+                        className="w-full rounded-lg border-2 border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-950 pl-10 pr-4 py-3 text-base font-semibold text-slate-900 dark:text-white focus:border-[#0F766E] focus:outline-none"
                       />
                     </div>
-                    <div className="text-[10px] text-stone-500 dark:text-slate-400">
-                      FSRS: {st.enrolled_in_fsrs}/{st.total_words} ({pct}%)
+                    {!answerChecked && (
+                      <button
+                        type="submit"
+                        disabled={!typedAnswer.trim()}
+                        className="w-full py-3 rounded-lg bg-[#0F766E] hover:bg-teal-800 disabled:opacity-40 text-white text-sm font-bold transition"
+                      >
+                        Kiểm tra đáp án
+                      </button>
+                    )}
+                  </form>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {currentDrill.options.map((opt) => {
+                      const isPicked = selectedOption === opt;
+                      const isRightOpt = opt === currentDrill.correct_answer;
+                      let styleCls =
+                        "bg-white dark:bg-slate-900 border-stone-200 dark:border-slate-700 text-slate-900 dark:text-white hover:border-[#0F766E]";
+                      if (answerChecked) {
+                        if (isRightOpt) {
+                          styleCls =
+                            "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-600 text-emerald-900 dark:text-emerald-200 font-bold";
+                        } else if (isPicked) {
+                          styleCls =
+                            "bg-rose-50 dark:bg-rose-950/50 border-rose-500 text-rose-900 dark:text-rose-200";
+                        } else {
+                          styleCls =
+                            "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-stone-400 opacity-65";
+                        }
+                      }
+                      const isHanziOpt = currentDrill.drill_type !== "meaning_mc";
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          disabled={answerChecked}
+                          onClick={() => submitDrillCheck(opt)}
+                          className={`p-3.5 rounded-lg border-2 text-left transition flex items-center justify-between gap-2 ${styleCls}`}
+                        >
+                          <span
+                            className={
+                              isHanziOpt
+                                ? "text-lg font-hanzi font-bold"
+                                : "text-sm font-semibold leading-snug"
+                            }
+                          >
+                            {opt}
+                          </span>
+                          {answerChecked && isRightOpt && (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          )}
+                          {answerChecked && isPicked && !isRightOpt && (
+                            <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Instant Feedback Banner + Next Button */}
+                {answerChecked && (
+                  <div
+                    className={`rounded-lg border p-4 space-y-2.5 ${
+                      answerIsCorrect
+                        ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-700"
+                        : "bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-700"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-sm font-bold flex items-center gap-1.5 ${
+                          answerIsCorrect
+                            ? "text-emerald-800 dark:text-emerald-300"
+                            : "text-rose-800 dark:text-rose-300"
+                        }`}
+                      >
+                        {answerIsCorrect ? (
+                          <>
+                            <CheckCircle2 className="w-4 h-4" /> Chính xác!
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="w-4 h-4" /> Chưa đúng — Đáp án:{" "}
+                            <span className="font-hanzi">{currentDrill.correct_answer}</span>
+                          </>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleNextDrill()}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-4 py-2 text-xs font-bold text-white transition"
+                      >
+                        <span>
+                          {quizIndex + 1 >= quizDrills.length ? "Xem kết quả" : "Câu tiếp theo"}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                  </button>
-                );
-              })}
+                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                      {currentDrill.explanation_vi}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-stone-500">
+              Không có câu hỏi nào cho mục này. Hãy chọn cấp HSK khác!
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* TAB 3: CLEAN DICTIONARY SEARCH & PERSONAL WORDBOOK                   */}
+      {/* ==================================================================== */}
+      {activeTab === "dictionary" && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder={`Tra cứu trong ${(catalog?.total_catalog_words || 12407).toLocaleString()} từ theo chữ Hán, Pinyin, nghĩa Việt hoặc Hán-Việt...`}
+                className="w-full rounded-lg border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-950 pl-9 pr-3 py-2 text-xs text-slate-900 dark:text-white focus:border-[#0F766E] focus:outline-none"
+              />
             </div>
 
-            {/* Search & Filter Row */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2 border-t border-stone-200 dark:border-slate-800">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder={`Tìm kiếm trong ${(catalog?.total_catalog_words || 12406).toLocaleString()} từ HSK & chuyên đề theo Chữ Hán (学习), Pinyin (xuexi), Nghĩa Việt hoặc Hán-Việt...`}
-                  className="w-full rounded-lg border border-stone-200 dark:border-slate-800 bg-stone-50 dark:bg-slate-950 pl-9 pr-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-stone-400 focus:border-[#0F766E] focus:outline-none"
-                />
-              </div>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  checked={onlyInFsrs}
-                  onChange={(e) => {
-                    setOnlyInFsrs(e.target.checked);
-                    setPage(1);
-                  }}
-                  className="rounded border-stone-300 text-[#0F766E] focus:ring-[#0F766E]"
-                />
-                Chỉ xem từ đã nạp FSRS
-              </label>
-              <div className="text-xs font-mono text-stone-500 dark:text-slate-400 shrink-0">
-                Hiển thị{" "}
-                <strong className="text-slate-900 dark:text-white">
-                  {(catalog?.filtered_count ?? 0).toLocaleString()}
-                </strong>{" "}
-                từ • Trang {catalog?.page ?? 1}/{catalog?.total_pages ?? 1}
-              </div>
-            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={onlySaved}
+                onChange={(e) => {
+                  setOnlySaved(e.target.checked);
+                  setDictPage(1);
+                }}
+                className="rounded border-stone-300 text-[#0F766E]"
+              />
+              Chỉ xem từ đã lưu
+            </label>
+
+            <span className="text-xs text-stone-500 dark:text-slate-400 shrink-0">
+              {(catalog?.filtered_count ?? 0).toLocaleString()} từ
+            </span>
           </div>
 
-          {/* Vocabulary Cards Grid */}
           {loadingCatalog ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {Array.from({ length: 9 }).map((_, idx) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {Array.from({ length: 6 }).map((_, i) => (
                 <div
-                  key={idx}
-                  className="h-44 rounded-xl bg-slate-900/40 border border-slate-800 animate-pulse"
+                  key={i}
+                  className="h-36 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 animate-pulse"
                 />
               ))}
             </div>
           ) : catalog && catalog.items.length > 0 ? (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {catalog.items.map((item) => {
-                  const topic =
-                    typeof item.metadata_json?.topic === "string"
-                      ? item.metadata_json.topic
-                      : null;
-                  const mnemonic =
-                    typeof item.metadata_json?.mnemonic_vi === "string"
-                      ? item.metadata_json.mnemonic_vi
-                      : null;
                   const strokes =
                     typeof item.metadata_json?.strokes === "number"
                       ? item.metadata_json.strokes
@@ -645,14 +1320,12 @@ export default function FSRSVocabularyPage() {
                     item.metadata_json.traditional !== item.term
                       ? item.metadata_json.traditional
                       : null;
-
                   return (
                     <div
                       key={item.vocabulary_id}
-                      className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3 hover:border-[#0F766E]/50 transition"
+                      className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-2.5"
                     >
                       <div className="space-y-2">
-                        {/* Top row: Hanzi + Audio + Badges */}
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <div className="flex items-center gap-2">
@@ -662,113 +1335,72 @@ export default function FSRSVocabularyPage() {
                               <button
                                 type="button"
                                 onClick={() => speakText(item.term)}
-                                className="p-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 text-[#0F766E] dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/50 transition"
+                                className="p-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 text-[#0F766E] dark:text-teal-400"
                                 title="Nghe phát âm"
                               >
                                 <Volume2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                              <span className="text-xs font-mono font-semibold text-[#0F766E] dark:text-teal-400">
+                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs">
+                              <span className="font-mono font-semibold text-[#0F766E] dark:text-teal-400">
                                 {item.phonetic}
                               </span>
                               {item.sino_vietnamese && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold">
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-bold">
                                   {item.sino_vietnamese}
                                 </span>
                               )}
                               {strokes && strokes > 0 && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-medium">
+                                <span className="text-[10px] text-stone-500">
                                   {strokes} nét
                                 </span>
                               )}
                               {traditional && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-hanzi">
+                                <span className="text-[10px] text-stone-500 font-hanzi">
                                   Phồn: {traditional}
                                 </span>
                               )}
                             </div>
                           </div>
 
-                          <div className="flex flex-col items-end gap-1 shrink-0">
-                            <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 border border-teal-600/25 text-[10px] font-bold text-[#0F766E] dark:text-teal-300">
-                              {item.level_tag}
-                            </span>
-                            {item.hsk2_level_tag && (
-                              <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 border border-amber-500/30 text-[10px] font-bold text-amber-800 dark:text-amber-300">
-                                {item.hsk2_level_tag}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Meaning */}
-                        <div className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
-                          <span className="text-[11px] font-semibold text-stone-500 dark:text-slate-400 mr-1">
-                            [{item.part_of_speech}]
+                          <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-[10px] font-bold text-stone-600 dark:text-slate-300 shrink-0">
+                            {item.hsk2_level_tag || item.level_tag}
                           </span>
-                          <span className="font-semibold">{item.meaning_vi}</span>
-                          {item.meaning_en && item.meaning_en !== item.meaning_vi && (
-                            <span className="block text-[11px] text-stone-500 dark:text-slate-400 mt-0.5">
-                              EN: {item.meaning_en}
-                            </span>
-                          )}
                         </div>
 
-                        {/* Example sentence */}
-                        {item.example_target && (
-                          <div className="rounded-lg bg-stone-50 dark:bg-slate-950/90 border border-stone-200/80 dark:border-slate-800 p-2.5 space-y-0.5 text-[11px]">
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="font-hanzi font-semibold text-slate-900 dark:text-white">
-                                {item.example_target}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => speakText(item.example_target)}
-                                className="text-[#0F766E] dark:text-teal-400 shrink-0 hover:underline font-semibold"
-                              >
-                                Nghe
-                              </button>
-                            </div>
-                            {item.example_phonetic && (
-                              <div className="font-mono text-[10px] text-stone-500 dark:text-slate-400">
-                                {item.example_phonetic}
-                              </div>
-                            )}
-                            {item.example_vi && (
-                              <div className="text-stone-600 dark:text-slate-300">
-                                → {item.example_vi}
-                              </div>
-                            )}
-                          </div>
-                        )}
+                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                          {item.meaning_vi}
+                        </p>
 
-                        {mnemonic && (
-                          <div className="text-[10px] text-amber-800 dark:text-amber-200/90 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-500/20 rounded-md px-2 py-1.5 line-clamp-2">
-                            💡 {mnemonic}
+                        {item.example_target && (
+                          <div className="rounded-lg bg-[#FAF9F5] dark:bg-slate-950 border border-stone-200/80 dark:border-slate-800 p-2.5 text-[11px] space-y-0.5">
+                            <div className="font-hanzi font-semibold text-slate-900 dark:text-white">
+                              {item.example_target}
+                            </div>
+                            {item.example_vi && (
+                              <div className="text-stone-600 dark:text-slate-400">
+                                → {item.example_vi.replace("[EN] ", "")}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
 
-                      {/* Bottom Footer: Topic & Add to FSRS button */}
-                      <div className="pt-2 border-t border-stone-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
-                        <span className="text-[10px] text-stone-500 dark:text-slate-500 truncate">
-                          {topic || "HSK Chuẩn"}
-                        </span>
+                      <div className="pt-2 border-t border-stone-200/80 dark:border-slate-800 flex items-center justify-end">
                         {item.in_fsrs ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-bold shrink-0">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Đang ôn FSRS
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Đã lưu sổ ôn
                           </span>
                         ) : (
                           <button
                             type="button"
-                            disabled={enrolling}
-                            onClick={() => void handleEnrollSingleWord(item)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0F766E] hover:bg-teal-800 text-white text-[11px] font-bold transition shrink-0"
+                            disabled={savingWordId === item.vocabulary_id}
+                            onClick={() => void handleSaveWord(item)}
+                            className="inline-flex items-center gap-1 rounded-md bg-[#0F766E] hover:bg-teal-800 px-2.5 py-1 text-[11px] font-bold text-white transition"
                           >
                             <Plus className="w-3 h-3" />
-                            Thêm FSRS
+                            Lưu từ
                           </button>
                         )}
                       </div>
@@ -777,26 +1409,24 @@ export default function FSRSVocabularyPage() {
                 })}
               </div>
 
-              {/* Pagination Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div className="flex items-center justify-between pt-2 text-xs">
                 <button
                   type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:border-[#0F766E]"
+                  disabled={dictPage <= 1}
+                  onClick={() => setDictPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 font-bold disabled:opacity-40"
                 >
                   <ChevronLeft className="w-4 h-4" />
                   Trang trước
                 </button>
-                <span className="text-xs font-mono text-stone-600 dark:text-slate-400">
-                  Trang <strong className="text-slate-900 dark:text-white">{catalog.page}</strong> /{" "}
-                  {catalog.total_pages} ({catalog.filtered_count.toLocaleString()} từ phù hợp)
+                <span className="text-stone-600 dark:text-slate-400">
+                  Trang <strong>{catalog.page}</strong> / {catalog.total_pages}
                 </span>
                 <button
                   type="button"
-                  disabled={page >= catalog.total_pages}
-                  onClick={() => setPage((p) => Math.min(catalog.total_pages, p + 1))}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:border-[#0F766E]"
+                  disabled={dictPage >= catalog.total_pages}
+                  onClick={() => setDictPage((p) => Math.min(catalog.total_pages, p + 1))}
+                  className="inline-flex items-center gap-1 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 font-bold disabled:opacity-40"
                 >
                   Trang sau
                   <ChevronRight className="w-4 h-4" />
@@ -804,342 +1434,8 @@ export default function FSRSVocabularyPage() {
               </div>
             </>
           ) : (
-            <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-10 text-center text-sm text-stone-500 dark:text-slate-400">
-              Không tìm thấy từ vựng phù hợp với bộ lọc hiện tại.
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ==================================================================== */}
-      {/* TAB 2: INTERACTIVE FSRS v4.5 FLASHCARD REVIEW DECK                   */}
-      {/* ==================================================================== */}
-      {(activeTab === "flashcard" || activeLanguage === "en") && deck && (
-        <div className="space-y-4">
-          {activeLanguage === "zh" && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 px-4 py-3 text-xs">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-bold text-stone-500 dark:text-slate-400 mr-1">
-                  Lọc thẻ FSRS theo cấp:
-                </span>
-                {[
-                  "ALL",
-                  "HSK3-L1",
-                  "HSK3-L2",
-                  "HSK3-L3",
-                  "HSK3-L4",
-                  "HSK3-L5",
-                  "HSK3-L6",
-                  "HSK3-L7",
-                  "HSK3-L8",
-                  "HSK3-L9",
-                  "HSK2-1",
-                  "HSK2-2",
-                  "HSK2-3",
-                  "HSK2-4",
-                  "HSK2-5",
-                  "HSK2-6",
-                ].map(
-                  (lv) => (
-                    <button
-                      key={lv}
-                      type="button"
-                      onClick={() => setDeckLevelFilter(lv)}
-                      className={`px-2.5 py-1 rounded-md font-bold border transition ${
-                        deckLevelFilter === lv
-                          ? "bg-[#0F766E] text-white border-[#0F766E]"
-                          : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-400"
-                      }`}
-                    >
-                      {lv === "ALL" ? "Tất cả" : lv}
-                    </button>
-                  )
-                )}
-              </div>
-              <span className="text-[11px] text-stone-500 dark:text-slate-400">
-                Phím tắt: <strong>Space</strong> lật thẻ • <strong>1–4</strong> chấm FSRS
-              </span>
-            </div>
-          )}
-
-          {activeCard ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Left 7 Columns: Interactive FSRS Flashcard & 4 Rating Buttons */}
-              <div className="lg:col-span-7 space-y-5">
-                <div className="rounded-2xl bg-slate-900/95 border border-teal-500/30 p-6 space-y-6 shadow-none">
-                  {/* Top Card Metadata */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2.5 py-1 rounded-lg bg-teal-500/15 text-teal-300 border border-teal-500/30 font-semibold">
-                        {activeCard.level_tag}
-                      </span>
-                      {activeCard.hsk2_level_tag && (
-                        <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-semibold">
-                          Quy chiếu: {activeCard.hsk2_level_tag}
-                        </span>
-                      )}
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">
-                        {activeCard.state_label}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3 text-slate-400 font-mono">
-                      <span>S: {activeCard.stability}d</span>
-                      <span>D: {activeCard.difficulty}/10</span>
-                      <span className="text-emerald-400">
-                        R: {activeCard.retrievability_percent}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Flashcard Body */}
-                  <div
-                    onClick={() => setIsFlipped(!isFlipped)}
-                    className="cursor-pointer rounded-xl bg-white dark:bg-slate-950 border border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60 p-8 min-h-[260px] flex flex-col items-center justify-center text-center transition space-y-4"
-                  >
-                    <div className="flex items-center gap-3">
-                      <h2
-                        className={`${
-                          activeLanguage === "zh" ? "text-5xl font-hanzi" : "text-4xl"
-                        } font-bold text-slate-900 dark:text-white tracking-wide`}
-                      >
-                        {activeCard.term}
-                      </h2>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          speakText(activeCard.term);
-                        }}
-                        className="p-2.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-stone-50 hover:bg-stone-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#0F766E] dark:text-teal-400 transition"
-                      >
-                        <Volume2 className="w-5 h-5" />
-                      </button>
-                    </div>
-
-                    {activeLanguage === "en" ? (
-                      <IpaBadge phonetic={activeCard.phonetic} language="en" size="lg" />
-                    ) : (
-                      <div className="text-base font-mono font-medium text-[#0F766E] dark:text-teal-400">
-                        {activeCard.phonetic}
-                      </div>
-                    )}
-
-                    {activeCard.sino_vietnamese && (
-                      <div className="text-xs px-3 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                        Âm Hán-Việt: <strong>{activeCard.sino_vietnamese}</strong>
-                      </div>
-                    )}
-
-                    {!isFlipped ? (
-                      <div className="pt-4 flex items-center gap-1.5 text-xs text-stone-500 dark:text-slate-400">
-                        <RotateCw className="w-3.5 h-3.5" />
-                        Nhấn vào thẻ (hoặc phím Space) để lật xem nghĩa tiếng Việt & ví dụ
-                      </div>
-                    ) : (
-                      <div className="w-full pt-4 border-t border-stone-200 dark:border-slate-800 space-y-3 text-left">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
-                            {activeCard.part_of_speech}: {activeCard.meaning_vi}
-                          </span>
-                          {activeCard.meaning_en && (
-                            <span className="text-xs text-stone-500 dark:text-slate-400">
-                              ({activeCard.meaning_en})
-                            </span>
-                          )}
-                        </div>
-                        {activeCard.example_target && (
-                          <div className="p-3.5 rounded-xl bg-stone-50 dark:bg-slate-900 border border-stone-200 dark:border-slate-800 space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-slate-900 dark:text-white font-hanzi">
-                                Ví dụ: {activeCard.example_target}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  speakText(activeCard.example_target);
-                                }}
-                                className="text-xs text-[#0F766E] dark:text-teal-400 hover:underline shrink-0"
-                              >
-                                Nghe câu
-                              </button>
-                            </div>
-                            {activeCard.example_phonetic && (
-                              <div className="text-[11px] font-mono text-stone-500 dark:text-slate-400">
-                                {activeCard.example_phonetic}
-                              </div>
-                            )}
-                            {activeCard.example_vi && (
-                              <div className="text-xs text-stone-600 dark:text-slate-300">
-                                → {activeCard.example_vi}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 4 FSRS Rating Buttons */}
-                  <div className="space-y-2">
-                    <div className="text-xs text-slate-400 text-center">
-                      Đánh giá mức độ nhớ để thuật toán FSRS v4.5 lên lịch ôn tối ưu:
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <button
-                        onClick={() => void handleRateCard(1)}
-                        disabled={submittingRating}
-                        className="p-3 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/40 text-center transition"
-                      >
-                        <div className="text-xs font-bold text-rose-300">
-                          1. Again (Quên)
-                        </div>
-                        <div className="text-[11px] text-rose-200/80 mt-0.5">
-                          {activeCard.interval_preview.again_label}
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => void handleRateCard(2)}
-                        disabled={submittingRating}
-                        className="p-3 rounded-xl bg-amber-950/50 hover:bg-amber-900/60 border border-amber-500/40 text-center transition"
-                      >
-                        <div className="text-xs font-bold text-amber-300">
-                          2. Hard (Khó)
-                        </div>
-                        <div className="text-[11px] text-amber-200/80 mt-0.5">
-                          {activeCard.interval_preview.hard_label}
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => void handleRateCard(3)}
-                        disabled={submittingRating}
-                        className="p-3 rounded-xl bg-emerald-950/50 hover:bg-emerald-900/60 border border-emerald-500/40 text-center transition"
-                      >
-                        <div className="text-xs font-bold text-emerald-300">
-                          3. Good (Nhớ tốt)
-                        </div>
-                        <div className="text-[11px] text-emerald-200/80 mt-0.5">
-                          {activeCard.interval_preview.good_label}
-                        </div>
-                      </button>
-                      <button
-                        onClick={() => void handleRateCard(4)}
-                        disabled={submittingRating}
-                        className="p-3 rounded-xl bg-sky-950/50 hover:bg-sky-900/60 border border-sky-500/40 text-center transition"
-                      >
-                        <div className="text-xs font-bold text-sky-300">
-                          4. Easy (Rất dễ)
-                        </div>
-                        <div className="text-[11px] text-sky-200/80 mt-0.5">
-                          {activeCard.interval_preview.easy_label}
-                        </div>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right 5 Columns: Active FSRS Queue */}
-              <div className="lg:col-span-5 space-y-4">
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-5 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-[#0F766E] dark:text-teal-400" />
-                      Hàng đợi FSRS ({deck.total_cards} thẻ)
-                    </h3>
-                    {activeLanguage === "zh" && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("catalog")}
-                        className="text-xs font-bold text-[#0F766E] dark:text-teal-400 hover:underline flex items-center gap-1"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        Nạp thêm từ HSK
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
-                    {deck.cards.map((card, idx) => {
-                      const isCurrent =
-                        card.user_vocabulary_id === activeCard.user_vocabulary_id;
-                      return (
-                        <button
-                          key={card.user_vocabulary_id}
-                          onClick={() => {
-                            setCurrentIndex(idx);
-                            setIsFlipped(false);
-                          }}
-                          className={`w-full text-left p-3.5 rounded-xl border transition flex items-center justify-between gap-3 ${
-                            isCurrent
-                              ? "bg-teal-50/70 dark:bg-teal-950/50 border-[#0F766E]"
-                              : "bg-stone-50 dark:bg-slate-950/70 border-stone-200 dark:border-slate-800 hover:border-stone-300"
-                          }`}
-                        >
-                          <div className="space-y-0.5 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-sm font-bold font-hanzi text-slate-900 dark:text-white">
-                                {card.term}
-                              </span>
-                              {activeLanguage === "en" ? (
-                                <IpaBadge phonetic={card.phonetic} language="en" size="sm" />
-                              ) : (
-                                <span className="text-xs font-mono text-[#0F766E] dark:text-teal-400">
-                                  {card.phonetic}
-                                </span>
-                              )}
-                              {card.sino_vietnamese && (
-                                <span className="text-[11px] text-amber-700 dark:text-amber-300">
-                                  [{card.sino_vietnamese}]
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-xs text-stone-600 dark:text-slate-300 truncate">
-                              {card.meaning_vi}
-                            </div>
-                          </div>
-
-                          <div className="text-right shrink-0 space-y-1">
-                            <div
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${
-                                card.is_due_now
-                                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
-                                  : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                              }`}
-                            >
-                              {card.is_due_now ? (
-                                <>
-                                  <Flame className="w-3 h-3" /> Đến hạn
-                                </>
-                              ) : (
-                                <>
-                                  <Clock className="w-3 h-3" /> S={card.stability}d
-                                </>
-                              )}
-                            </div>
-                            <div className="text-[10px] font-mono text-stone-500 dark:text-slate-400">
-                              {card.level_tag} • R:{card.retrievability_percent}%
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 p-8 text-center space-y-3">
-              <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                Chưa có thẻ FSRS nào thuộc bộ lọc <strong>{deckLevelFilter}</strong>.
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveTab("catalog")}
-                className="px-4 py-2 rounded-lg bg-[#0F766E] hover:bg-teal-800 text-white text-xs font-bold"
-              >
-                Chuyển sang Kho HSK để nạp thêm từ vào FSRS →
-              </button>
+            <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-stone-500">
+              Không tìm thấy từ vựng phù hợp.
             </div>
           )}
         </div>

@@ -1,5 +1,8 @@
 from datetime import datetime, timedelta, timezone
 import math
+import random
+import re
+import unicodedata
 import uuid
 
 from fastapi import HTTPException, status
@@ -17,8 +20,13 @@ from app.schemas.skills import (
     FSRSDeckOverviewResponse,
     FSRSIntervalPreview,
     HSKLevelStat,
+    RecordVocabPracticeRequest,
+    RecordVocabPracticeResponse,
     SubmitFSRSReviewRequest,
     SubmitFSRSReviewResponse,
+    VocabPracticeDrillItem,
+    VocabPracticeSetResponse,
+    VocabPracticeWordItem,
     VocabularyCatalogItem,
     VocabularyCatalogResponse,
 )
@@ -780,4 +788,529 @@ async def submit_fsrs_card_review(
         next_due_at=next_due,
         xp_awarded=xp,
         scheduler_message_vi=msg,
+    )
+
+
+# ==============================================================================
+# 6. RANDOM 20-WORD FLASHCARD & INTERACTIVE FILL-IN-THE-BLANK PRACTICE ENGINE
+# ==============================================================================
+def _strip_pinyin_tones(text: str) -> str:
+    """Convert accented Pinyin (e.g. 'xué xí') into normalized ASCII ('xuexi') for forgiving typing checks."""
+    if not text:
+        return ""
+    # Replace ü with v/u forms cleanly
+    normalized = unicodedata.normalize("NFD", text.lower())
+    stripped = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+    return re.sub(r"[^a-z0-9]", "", stripped)
+
+
+def _clean_short_meaning(meaning_vi: str, max_len: int = 72) -> str:
+    txt = (meaning_vi or "").strip()
+    if len(txt) <= max_len:
+        return txt
+    parts = re.split(r"[;；]", txt)
+    first = parts[0].strip()
+    if 4 <= len(first) <= max_len:
+        return first
+    return txt[: max_len - 1].rstrip() + "…"
+
+
+_PRACTICE_LEVEL_LABELS: dict[str, str] = {
+    "HSK2-1": "HSK 1 (Cơ bản)",
+    "HSK2-2": "HSK 2 (Sơ cấp)",
+    "HSK2-3": "HSK 3 (Trung sơ)",
+    "HSK2-4": "HSK 4 (Trung cấp)",
+    "HSK2-5": "HSK 5 (Trung cao)",
+    "HSK2-6": "HSK 6 (Cao cấp)",
+    "HSK3-L1": "HSK 3.0 Cấp 1",
+    "HSK3-L2": "HSK 3.0 Cấp 2",
+    "HSK3-L3": "HSK 3.0 Cấp 3",
+    "HSK3-L4": "HSK 3.0 Cấp 4",
+    "HSK3-L5": "HSK 3.0 Cấp 5",
+    "HSK3-L6": "HSK 3.0 Cấp 6",
+    "HSK3-L7-L9": "HSK 7–9 (Chuyên sâu)",
+    "SAVED": "Sổ từ đã lưu của bạn",
+    "ALL": "Ngẫu nhiên tất cả các cấp",
+}
+
+
+async def get_random_vocabulary_practice_set(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    language_code: str = "zh",
+    level: str = "HSK2-1",
+    pack: str = "ALL",
+    count: int = 20,
+    mode: str = "mixed",
+) -> VocabPracticeSetResponse:
+    """
+    Build a fresh random 20-word Flashcard set + interactive Fill-in-the-Blank /
+    Multiple-Choice / Typing exercise set directly from the 12,407-word bank.
+    """
+    if language_code == "zh":
+        from app.seeds.import_hsk_vocab import import_complete_hsk_vocabulary
+
+        await import_complete_hsk_vocabulary(db)
+
+    saved_ids = set(
+        (
+            await db.execute(
+                select(UserVocabulary.vocabulary_id)
+                .join(Vocabulary, UserVocabulary.vocabulary_id == Vocabulary.id)
+                .where(
+                    UserVocabulary.user_id == user_id,
+                    Vocabulary.language_code == language_code,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    conditions = [Vocabulary.language_code == language_code]
+    level_label = _PRACTICE_LEVEL_LABELS.get(level, level)
+
+    if language_code == "zh" and pack and pack != "ALL":
+        pack_map = dict(THEMATIC_PACK_META)
+        level_label = pack_map.get(pack, pack)
+        conditions.append(
+            cast(Vocabulary.metadata_json, String).ilike(f'%"pack"%"{pack}"%')
+        )
+    elif level == "SAVED":
+        if saved_ids:
+            conditions.append(Vocabulary.id.in_(list(saved_ids)))
+        else:
+            level_label = "HSK 1 (Cơ bản)" if language_code == "zh" else "Tiếng Anh cốt lõi"
+            if language_code == "zh":
+                conditions.append(Vocabulary.hsk2_level_tag == "HSK2-1")
+    elif language_code == "zh" and level and level != "ALL":
+        if level == "HSK3-L7-L9":
+            conditions.append(Vocabulary.level_tag.in_(["HSK3-L7", "HSK3-L8", "HSK3-L9"]))
+        elif level == "HSK3-L4-L6":
+            conditions.append(Vocabulary.level_tag.in_(["HSK3-L4", "HSK3-L5", "HSK3-L6"]))
+        elif level.startswith("HSK2-"):
+            conditions.append(Vocabulary.hsk2_level_tag == level)
+        elif level == "HSK3-L1":
+            conditions.append(
+                or_(Vocabulary.level_tag == "HSK3-L1", Vocabulary.level_tag == "PINYIN")
+            )
+        else:
+            conditions.append(Vocabulary.level_tag == level)
+    elif language_code == "en":
+        level_label = "Tiếng Anh thực chiến (CEFR / IELTS / TOEIC)"
+
+    total_pool_size = (
+        await db.execute(select(func.count(Vocabulary.id)).where(*conditions))
+    ).scalar_one()
+
+    # Fetch a randomized candidate pool (up to 240 rows) directly from DB
+    candidate_rows = list(
+        (
+            await db.execute(
+                select(Vocabulary)
+                .where(*conditions)
+                .order_by(func.random())
+                .limit(240)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    # Deduplicate by term & prioritize entries with real example sentences containing term
+    seen_terms: set[str] = set()
+    unique_candidates: list[Vocabulary] = []
+    for row in candidate_rows:
+        t = (row.term or "").strip()
+        if not t or t in seen_terms:
+            continue
+        seen_terms.add(t)
+        unique_candidates.append(row)
+
+    with_exact_ex = [
+        v for v in unique_candidates if v.example_target and v.term in v.example_target
+    ]
+    without_exact_ex = [
+        v for v in unique_candidates if not (v.example_target and v.term in v.example_target)
+    ]
+    random.shuffle(with_exact_ex)
+    random.shuffle(without_exact_ex)
+    ordered_pool = with_exact_ex + without_exact_ex
+    selected = ordered_pool[: min(count, len(ordered_pool))]
+
+    # Ensure rich distractor pool (at least 30 other words)
+    distractor_pool = list(unique_candidates)
+    if len(distractor_pool) < 24:
+        extra = (
+            await db.execute(
+                select(Vocabulary)
+                .where(Vocabulary.language_code == language_code)
+                .order_by(func.random())
+                .limit(60)
+            )
+        ).scalars().all()
+        for ex_v in extra:
+            if ex_v.term not in seen_terms:
+                seen_terms.add(ex_v.term)
+                distractor_pool.append(ex_v)
+
+    word_items: list[VocabPracticeWordItem] = []
+    for v in selected:
+        meta = v.metadata_json or {}
+        strokes_val = meta.get("strokes") if isinstance(meta.get("strokes"), int) else None
+        trad_val = (
+            str(meta.get("traditional"))
+            if isinstance(meta.get("traditional"), str) and meta.get("traditional") != v.term
+            else None
+        )
+        word_items.append(
+            VocabPracticeWordItem(
+                vocabulary_id=v.id,
+                language_code=v.language_code,  # type: ignore[arg-type]
+                term=v.term,
+                phonetic=v.phonetic,
+                sino_vietnamese=v.sino_vietnamese,
+                part_of_speech=v.part_of_speech,
+                meaning_vi=v.meaning_vi,
+                meaning_en=v.meaning_en,
+                example_target=v.example_target,
+                example_phonetic=v.example_phonetic,
+                example_vi=v.example_vi,
+                level_tag=v.level_tag,
+                hsk2_level_tag=v.hsk2_level_tag,
+                strokes=strokes_val,
+                traditional=trad_val,
+                in_saved=v.id in saved_ids,
+            )
+        )
+
+    # Generate interactive drills matching real classroom exercises:
+    # Fill-in-the-blank in real sentences, Meaning MC, Hanzi MC, and Listening/Typing
+    drills: list[VocabPracticeDrillItem] = []
+    mixed_cycle = [
+        "fill_blank",
+        "meaning_mc",
+        "fill_blank",
+        "hanzi_mc",
+        "typing",
+        "fill_blank",
+        "meaning_mc",
+        "fill_blank",
+    ]
+
+    for idx, v in enumerate(selected):
+        has_sentence_blank = bool(v.example_target and v.term in v.example_target)
+        if mode == "fill_blank":
+            dtype = "fill_blank" if has_sentence_blank else "hanzi_mc"
+        elif mode in ("meaning_mc", "hanzi_mc", "typing"):
+            dtype = mode
+        else:
+            cand_type = mixed_cycle[idx % len(mixed_cycle)]
+            dtype = (
+                "hanzi_mc"
+                if (cand_type == "fill_blank" and not has_sentence_blank)
+                else cand_type
+            )
+
+        other_words = [d for d in distractor_pool if d.term != v.term]
+        random.shuffle(other_words)
+
+        short_meaning = _clean_short_meaning(v.meaning_vi)
+        clean_ex_vi = (v.example_vi or "").replace("[EN] ", "").strip()
+        ascii_pinyin = _strip_pinyin_tones(v.phonetic)
+        accept_list = list(
+            dict.fromkeys(
+                [
+                    x
+                    for x in [
+                        v.term.strip(),
+                        v.phonetic.strip().lower(),
+                        ascii_pinyin,
+                    ]
+                    if x
+                ]
+            )
+        )
+
+        if dtype == "fill_blank":
+            blanked = v.example_target.replace(v.term, " _____ ", 1)
+            wrong_terms: list[str] = []
+            for d in other_words:
+                if d.term != v.term and d.term not in wrong_terms:
+                    wrong_terms.append(d.term)
+                if len(wrong_terms) == 3:
+                    break
+            opts = [v.term, *wrong_terms]
+            random.shuffle(opts)
+            hint_parts = []
+            if clean_ex_vi:
+                hint_parts.append(f"Nghĩa câu: {clean_ex_vi}")
+            hint_parts.append(f"Gợi ý từ cần điền: {short_meaning}")
+            drills.append(
+                VocabPracticeDrillItem(
+                    drill_id=f"fill_{idx}_{v.id.hex[:6]}",
+                    vocabulary_id=v.id,
+                    drill_type="fill_blank",
+                    prompt_label_vi="Điền từ thích hợp vào chỗ trống trong câu",
+                    prompt_main=blanked,
+                    prompt_sub=clean_ex_vi or f"Nghĩa từ cần điền: {short_meaning}",
+                    audio_text=v.example_target,
+                    hint_vi=" • ".join(hint_parts),
+                    full_sentence=v.example_target,
+                    full_sentence_phonetic=v.example_phonetic,
+                    full_sentence_vi=clean_ex_vi,
+                    options=opts,
+                    correct_answer=v.term,
+                    acceptable_answers=accept_list,
+                    term=v.term,
+                    phonetic=v.phonetic,
+                    sino_vietnamese=v.sino_vietnamese,
+                    meaning_vi=v.meaning_vi,
+                    explanation_vi=(
+                        f"Đáp án là '{v.term}' ({v.phonetic}"
+                        + (f" — Hán-Việt: {v.sino_vietnamese}" if v.sino_vietnamese else "")
+                        + f"): {short_meaning}. Câu hoàn chỉnh: {v.example_target}"
+                    ),
+                )
+            )
+        elif dtype == "meaning_mc":
+            wrong_meanings: list[str] = []
+            for d in other_words:
+                m = _clean_short_meaning(d.meaning_vi)
+                if m and m.lower() != short_meaning.lower() and m not in wrong_meanings:
+                    wrong_meanings.append(m)
+                if len(wrong_meanings) == 3:
+                    break
+            opts = [short_meaning, *wrong_meanings]
+            random.shuffle(opts)
+            drills.append(
+                VocabPracticeDrillItem(
+                    drill_id=f"mean_{idx}_{v.id.hex[:6]}",
+                    vocabulary_id=v.id,
+                    drill_type="meaning_mc",
+                    prompt_label_vi="Chọn nghĩa tiếng Việt đúng của từ sau",
+                    prompt_main=v.term,
+                    prompt_sub=v.phonetic,
+                    audio_text=v.term,
+                    hint_vi=(
+                        f"Âm Hán-Việt: {v.sino_vietnamese}"
+                        if v.sino_vietnamese
+                        else f"Từ loại: {v.part_of_speech}"
+                    ),
+                    full_sentence=v.example_target or None,
+                    full_sentence_phonetic=v.example_phonetic or None,
+                    full_sentence_vi=clean_ex_vi or None,
+                    options=opts,
+                    correct_answer=short_meaning,
+                    acceptable_answers=[short_meaning],
+                    term=v.term,
+                    phonetic=v.phonetic,
+                    sino_vietnamese=v.sino_vietnamese,
+                    meaning_vi=v.meaning_vi,
+                    explanation_vi=(
+                        f"'{v.term}' ({v.phonetic}"
+                        + (f" • {v.sino_vietnamese}" if v.sino_vietnamese else "")
+                        + f") nghĩa là: {v.meaning_vi}."
+                    ),
+                )
+            )
+        elif dtype == "hanzi_mc":
+            wrong_terms = []
+            for d in other_words:
+                if d.term != v.term and d.term not in wrong_terms:
+                    wrong_terms.append(d.term)
+                if len(wrong_terms) == 3:
+                    break
+            opts = [v.term, *wrong_terms]
+            random.shuffle(opts)
+            drills.append(
+                VocabPracticeDrillItem(
+                    drill_id=f"hanzi_{idx}_{v.id.hex[:6]}",
+                    vocabulary_id=v.id,
+                    drill_type="hanzi_mc",
+                    prompt_label_vi="Chọn đúng chữ Hán tương ứng với nghĩa tiếng Việt",
+                    prompt_main=short_meaning,
+                    prompt_sub=(
+                        f"Hán-Việt: {v.sino_vietnamese}" if v.sino_vietnamese else v.part_of_speech
+                    ),
+                    audio_text=v.term,
+                    hint_vi=f"Phát âm: {v.phonetic}",
+                    full_sentence=v.example_target or None,
+                    full_sentence_phonetic=v.example_phonetic or None,
+                    full_sentence_vi=clean_ex_vi or None,
+                    options=opts,
+                    correct_answer=v.term,
+                    acceptable_answers=accept_list,
+                    term=v.term,
+                    phonetic=v.phonetic,
+                    sino_vietnamese=v.sino_vietnamese,
+                    meaning_vi=v.meaning_vi,
+                    explanation_vi=(
+                        f"Nghĩa '{short_meaning}' viết là '{v.term}' ({v.phonetic})."
+                    ),
+                )
+            )
+        else:  # typing (Nghe & gõ Chữ Hán hoặc Pinyin)
+            prompt_text = short_meaning
+            if has_sentence_blank:
+                prompt_text = v.example_target.replace(v.term, " _____ ", 1)
+            drills.append(
+                VocabPracticeDrillItem(
+                    drill_id=f"type_{idx}_{v.id.hex[:6]}",
+                    vocabulary_id=v.id,
+                    drill_type="typing",
+                    prompt_label_vi=(
+                        "Nghe & gõ từ cần điền (Chữ Hán hoặc Pinyin không dấu đều được)"
+                        if has_sentence_blank
+                        else "Nghe phát âm & gõ Chữ Hán hoặc Pinyin"
+                    ),
+                    prompt_main=prompt_text,
+                    prompt_sub=f"Nghĩa từ: {short_meaning}" + (f" • Hán-Việt: {v.sino_vietnamese}" if v.sino_vietnamese else ""),
+                    audio_text=v.term,
+                    hint_vi=f"Chữ đầu Pinyin: {ascii_pinyin[:2]}... ({len(v.term)} chữ Hán)" if ascii_pinyin else f"{len(v.term)} ký tự",
+                    full_sentence=v.example_target or None,
+                    full_sentence_phonetic=v.example_phonetic or None,
+                    full_sentence_vi=clean_ex_vi or None,
+                    options=[],
+                    correct_answer=v.term,
+                    acceptable_answers=accept_list,
+                    term=v.term,
+                    phonetic=v.phonetic,
+                    sino_vietnamese=v.sino_vietnamese,
+                    meaning_vi=v.meaning_vi,
+                    explanation_vi=(
+                        f"Đáp án chuẩn: '{v.term}' (Pinyin: {v.phonetic}) — {v.meaning_vi}."
+                    ),
+                )
+            )
+
+    return VocabPracticeSetResponse(
+        language_code=language_code,  # type: ignore[arg-type]
+        level_label=level_label,
+        total_pool_size=int(total_pool_size),
+        words=word_items,
+        drills=drills,
+    )
+
+
+async def record_vocabulary_practice_result(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    payload: RecordVocabPracticeRequest,
+) -> RecordVocabPracticeResponse:
+    """Silently sync flashcard / quiz / matching practice results into UserVocabulary & XP."""
+    now = datetime.now(timezone.utc)
+    if not payload.items:
+        total_saved = (
+            await db.execute(
+                select(func.count(UserVocabulary.id))
+                .join(Vocabulary, UserVocabulary.vocabulary_id == Vocabulary.id)
+                .where(
+                    UserVocabulary.user_id == user_id,
+                    Vocabulary.language_code == payload.language_code,
+                )
+            )
+        ).scalar_one()
+        return RecordVocabPracticeResponse(
+            saved_count=0,
+            known_count=0,
+            xp_awarded=0,
+            total_saved_words=int(total_saved),
+            message_vi="Chưa có từ nào cần lưu.",
+        )
+
+    vids = list({it.vocabulary_id for it in payload.items})
+    existing_uvs = {
+        uv.vocabulary_id: uv
+        for uv in (
+            await db.execute(
+                select(UserVocabulary).where(
+                    UserVocabulary.user_id == user_id,
+                    UserVocabulary.vocabulary_id.in_(vids),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    }
+
+    saved_count = 0
+    known_count = 0
+    for it in payload.items:
+        if it.known:
+            known_count += 1
+        uv = existing_uvs.get(it.vocabulary_id)
+        if uv is None:
+            uv = UserVocabulary(
+                user_id=user_id,
+                vocabulary_id=it.vocabulary_id,
+                state=2 if it.known else 1,
+                stability=3.0 if it.known else 0.8,
+                difficulty=4.5 if it.known else 6.0,
+                elapsed_days=0,
+                scheduled_days=3 if it.known else 0,
+                reps=1 if it.known else 0,
+                lapses=0 if it.known else 1,
+                due_at=now + timedelta(days=3) if it.known else now,
+                last_reviewed_at=now,
+                source_type=payload.session_type,
+            )
+            db.add(uv)
+            existing_uvs[it.vocabulary_id] = uv
+            saved_count += 1
+        else:
+            uv.last_reviewed_at = now
+            if it.known:
+                uv.reps += 1
+                uv.state = 2
+                uv.stability = min(180.0, round(max(1.5, uv.stability * 1.6), 2))
+                uv.scheduled_days = max(1, int(round(uv.stability)))
+                uv.due_at = now + timedelta(days=uv.scheduled_days)
+            else:
+                uv.lapses += 1
+                uv.state = 3
+                uv.stability = max(0.5, round(uv.stability * 0.5, 2))
+                uv.scheduled_days = 0
+                uv.due_at = now
+            saved_count += 1
+
+    xp = min(60, known_count * 2 + (10 if payload.session_type == "quiz" and known_count >= 5 else 0))
+    if xp > 0:
+        profile = (
+            await db.execute(select(UserProfile).where(UserProfile.user_id == user_id))
+        ).scalar_one_or_none()
+        if profile:
+            profile.total_xp += xp
+            profile.today_studied_minutes = min(300, profile.today_studied_minutes + 2)
+
+        skill = (
+            await db.execute(
+                select(SkillAssessment).where(
+                    SkillAssessment.user_id == user_id,
+                    SkillAssessment.language_code == payload.language_code,
+                )
+            )
+        ).scalar_one_or_none()
+        if skill and known_count > 0:
+            skill.vocabulary_score = min(100.0, round(skill.vocabulary_score + 0.5, 1))
+
+    await db.commit()
+
+    total_saved = (
+        await db.execute(
+            select(func.count(UserVocabulary.id))
+            .join(Vocabulary, UserVocabulary.vocabulary_id == Vocabulary.id)
+            .where(
+                UserVocabulary.user_id == user_id,
+                Vocabulary.language_code == payload.language_code,
+            )
+        )
+    ).scalar_one()
+
+    return RecordVocabPracticeResponse(
+        saved_count=saved_count,
+        known_count=known_count,
+        xp_awarded=xp,
+        total_saved_words=int(total_saved),
+        message_vi=f"Đã lưu tiến độ {saved_count} từ ({known_count} từ đã thuộc, +{xp} XP).",
     )

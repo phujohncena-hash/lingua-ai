@@ -12,6 +12,8 @@ from app.schemas.skills import (
     FSRSDeckOverviewResponse,
     ListeningTrackItem,
     ReadingPassageItem,
+    RecordVocabPracticeRequest,
+    RecordVocabPracticeResponse,
     SubmitFSRSReviewRequest,
     SubmitFSRSReviewResponse,
     SubmitListeningExerciseRequest,
@@ -20,12 +22,15 @@ from app.schemas.skills import (
     SubmitReadingQuizResponse,
     SubmitWritingEvaluationRequest,
     SubmitWritingEvaluationResponse,
+    VocabPracticeSetResponse,
     VocabularyCatalogResponse,
 )
 from app.services.fsrs_service import (
     enroll_vocabulary_batch,
     get_fsrs_deck_overview,
+    get_random_vocabulary_practice_set,
     get_vocabulary_catalog,
+    record_vocabulary_practice_result,
     submit_fsrs_card_review,
 )
 from app.services.skills_service import (
@@ -175,5 +180,41 @@ async def enroll_vocabulary_batch_endpoint(
 ) -> EnrollVocabBatchResponse:
     """Enroll selected words or the next N words of any HSK level straight into the user's FSRS deck."""
     return await enroll_vocabulary_batch(
+        db=db, user_id=current_user.id, payload=payload
+    )
+
+
+@router.get("/vocabulary/practice-set", response_model=VocabPracticeSetResponse)
+async def get_vocab_practice_set_endpoint(
+    lang: str = Query(default="zh", pattern="^(en|zh)$"),
+    level: str = Query(default="HSK2-1"),
+    pack: str = Query(default="ALL"),
+    count: int = Query(default=20, ge=5, le=40),
+    mode: str = Query(
+        default="mixed", pattern="^(mixed|fill_blank|meaning_mc|hanzi_mc|typing)$"
+    ),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> VocabPracticeSetResponse:
+    """Generate a randomized 20-word Flashcard set + Fill-in-the-Blank / Quiz drills from the 12,407-word bank."""
+    return await get_random_vocabulary_practice_set(
+        db=db,
+        user_id=current_user.id,
+        language_code=lang,
+        level=level,
+        pack=pack,
+        count=count,
+        mode=mode,
+    )
+
+
+@router.post("/vocabulary/practice-record", response_model=RecordVocabPracticeResponse)
+async def record_vocab_practice_endpoint(
+    payload: RecordVocabPracticeRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> RecordVocabPracticeResponse:
+    """Save flashcard / quiz / matching progress directly into the user's spaced-repetition bank & award XP."""
+    return await record_vocabulary_practice_result(
         db=db, user_id=current_user.id, payload=payload
     )

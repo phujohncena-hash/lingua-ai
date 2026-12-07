@@ -775,6 +775,63 @@ export interface EnrollVocabBatchResponse {
   status_message_vi: string;
 }
 
+export interface VocabPracticeWordItem {
+  vocabulary_id: string;
+  language_code: LanguageCode;
+  term: string;
+  phonetic: string;
+  sino_vietnamese?: string | null;
+  part_of_speech: string;
+  meaning_vi: string;
+  meaning_en: string;
+  example_target: string;
+  example_phonetic: string;
+  example_vi: string;
+  level_tag: string;
+  hsk2_level_tag?: string | null;
+  strokes?: number | null;
+  traditional?: string | null;
+  in_saved: boolean;
+}
+
+export interface VocabPracticeDrillItem {
+  drill_id: string;
+  vocabulary_id: string;
+  drill_type: "fill_blank" | "meaning_mc" | "hanzi_mc" | "typing";
+  prompt_label_vi: string;
+  prompt_main: string;
+  prompt_sub?: string | null;
+  audio_text?: string | null;
+  hint_vi?: string | null;
+  full_sentence?: string | null;
+  full_sentence_phonetic?: string | null;
+  full_sentence_vi?: string | null;
+  options: string[];
+  correct_answer: string;
+  acceptable_answers: string[];
+  term: string;
+  phonetic: string;
+  sino_vietnamese?: string | null;
+  meaning_vi: string;
+  explanation_vi: string;
+}
+
+export interface VocabPracticeSetResponse {
+  language_code: LanguageCode;
+  level_label: string;
+  total_pool_size: number;
+  words: VocabPracticeWordItem[];
+  drills: VocabPracticeDrillItem[];
+}
+
+export interface RecordVocabPracticeResponse {
+  saved_count: number;
+  known_count: number;
+  xp_awarded: number;
+  total_saved_words: number;
+  message_vi: string;
+}
+
 // ============================================================================
 // PHASE 4: ADAPTIVE PERSONALIZATION, PLACEMENT TEST & MISTAKE REMEDIATION TYPES
 // ============================================================================
