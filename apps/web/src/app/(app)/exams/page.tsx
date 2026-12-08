@@ -32,7 +32,7 @@ import {
   MockTestSpec,
   SubmitMockTestResponse,
 } from "@/types";
-import { speakNativeAudio } from "@/lib/utils";
+import { speakNativeAudio, stopNativeAudio } from "@/lib/utils";
 
 type StudyMode = "exam" | "coaching";
 type ReviewFilter = "all" | "wrong" | "correct";
@@ -64,11 +64,19 @@ export default function ExamPreparationCenterPage() {
   );
   const [showHskMapping, setShowHskMapping] = useState<boolean>(false);
 
-  const loadOverview = async (keepSelectedCode?: string) => {
-    setLoading(true);
+  const loadOverview = async (
+    keepSelectedCode?: string,
+    preserveCurrentTestOptions = false
+  ) => {
+    if (!preserveCurrentTestOptions) {
+      setLoading(true);
+    }
     try {
       const res = await apiClient.getExamCenterOverview(activeLanguage);
       setOverview(res);
+      if (preserveCurrentTestOptions) {
+        return;
+      }
       if (res.mock_tests.length > 0) {
         const params =
           typeof window !== "undefined"
@@ -91,12 +99,15 @@ export default function ExamPreparationCenterPage() {
         setSelectedTest(null);
       }
     } finally {
-      setLoading(false);
+      if (!preserveCurrentTestOptions) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     if (isLoadingAuth) return;
+    stopNativeAudio();
     setSelectedCategory("ALL");
     setExamResult(null);
     setAnswers({});
@@ -105,6 +116,9 @@ export default function ExamPreparationCenterPage() {
     setElapsedSeconds(0);
     setTimerRunning(false);
     void loadOverview();
+    return () => {
+      stopNativeAudio();
+    };
   }, [activeLanguage, isLoadingAuth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Countdown / Elapsed Timer for Timed Mock Test
@@ -147,6 +161,7 @@ export default function ExamPreparationCenterPage() {
   };
 
   const resetCurrentTestState = (nextTest: MockTestSpec) => {
+    stopNativeAudio();
     setSelectedTest(nextTest);
     setAnswers({});
     setExamResult(null);
@@ -211,7 +226,8 @@ export default function ExamPreparationCenterPage() {
       setExamResult(res);
       // Automatically reveal all inline detailed answer keys upon submission
       handleRevealAllKeys();
-      await loadOverview(selectedTest.exam_code);
+      // Refresh attempt history without re-shuffling the currently displayed options
+      await loadOverview(selectedTest.exam_code, true);
       await refreshUser();
     } finally {
       setSubmitting(false);
@@ -231,9 +247,9 @@ export default function ExamPreparationCenterPage() {
 
   if (loading || !overview) {
     return (
-      <div className="p-8 space-y-6">
-        <div className="h-28 rounded-2xl bg-slate-900/60 border border-slate-800 animate-pulse" />
-        <div className="h-96 rounded-2xl bg-slate-900/60 border border-slate-800 animate-pulse" />
+      <div className="p-5 sm:p-8 space-y-5">
+        <div className="h-28 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 animate-pulse" />
+        <div className="h-96 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 animate-pulse" />
       </div>
     );
   }

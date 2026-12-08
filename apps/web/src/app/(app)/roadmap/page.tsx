@@ -337,6 +337,7 @@ export default function LearningRoadmapPage() {
   const { activeLanguage, isLoadingAuth } = useApp();
   const [roadmap, setRoadmap] = useState<RoadmapData | null>(null);
   const [selectedStage, setSelectedStage] = useState<string>("ALL");
+  const [selectedUnitFilter, setSelectedUnitFilter] = useState<number | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -366,6 +367,7 @@ export default function LearningRoadmapPage() {
 
   useEffect(() => {
     setSelectedStage("ALL");
+    setSelectedUnitFilter(null);
     void loadRoadmapData();
   }, [loadRoadmapData]);
 
@@ -480,13 +482,34 @@ export default function LearningRoadmapPage() {
     0
   );
 
-  // Build global unit number map across ALL levels so stage filters keep true Chặng numbers
+  // Build global unit number map & ordered flat list of all Chặng across ALL levels
   const globalUnitNoByCourseId: Record<string, number> = {};
+  const allFlatUnits: Array<{
+    unitNo: number;
+    courseId: string;
+    title: string;
+    hskTag: string;
+    completed: number;
+    total: number;
+    levelCode: string;
+  }> = [];
   let unitCounter = 0;
   roadmap.levels.forEach((lv) => {
     lv.courses.forEach((c) => {
       unitCounter += 1;
       globalUnitNoByCourseId[c.id] = unitCounter;
+      allFlatUnits.push({
+        unitNo: unitCounter,
+        courseId: c.id,
+        title: c.title.replace(/^Chặng\s+\d+(\s*\([^)]*\))?:\s*/i, ""),
+        hskTag:
+          roadmap.language_code === "zh"
+            ? ZH_UNIT_HSK_TAG[unitCounter] || lv.code
+            : lv.code,
+        completed: c.completed_lessons,
+        total: c.total_lessons,
+        levelCode: lv.code,
+      });
     });
   });
 
@@ -495,7 +518,7 @@ export default function LearningRoadmapPage() {
       ? ZH_STAGE_TABS.find((t) => t.id === selectedStage) || null
       : null;
 
-  const visibleLevels =
+  const stageFilteredLevels =
     selectedStage === "ALL"
       ? roadmap.levels
       : activeZhTab
@@ -510,6 +533,18 @@ export default function LearningRoadmapPage() {
               : lv.courses,
           }))
       : roadmap.levels.filter((lv) => lv.code === selectedStage);
+
+  const visibleLevels =
+    selectedUnitFilter !== null
+      ? stageFilteredLevels
+          .map((lv) => ({
+            ...lv,
+            courses: lv.courses.filter(
+              (c) => globalUnitNoByCourseId[c.id] === selectedUnitFilter
+            ),
+          }))
+          .filter((lv) => lv.courses.length > 0)
+      : stageFilteredLevels;
 
   const overallPct =
     totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
@@ -688,10 +723,13 @@ export default function LearningRoadmapPage() {
           <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-200/80 dark:border-slate-800">
             <button
               type="button"
-              onClick={() => setSelectedStage("ALL")}
+              onClick={() => {
+                setSelectedStage("ALL");
+                setSelectedUnitFilter(null);
+              }}
               className={cn(
                 "px-3 py-1.5 rounded-md text-xs font-semibold border transition",
-                selectedStage === "ALL"
+                selectedStage === "ALL" && selectedUnitFilter === null
                   ? "bg-[#0F766E] text-white border-[#0F766E]"
                   : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
               )}
@@ -722,10 +760,13 @@ export default function LearningRoadmapPage() {
                     <button
                       key={tab.id}
                       type="button"
-                      onClick={() => setSelectedStage(tab.id)}
+                      onClick={() => {
+                        setSelectedStage(tab.id);
+                        setSelectedUnitFilter(null);
+                      }}
                       className={cn(
                         "px-3 py-1.5 rounded-md text-xs font-semibold border transition inline-flex items-center gap-1.5",
-                        selectedStage === tab.id
+                        selectedStage === tab.id && selectedUnitFilter === null
                           ? "bg-[#0F766E] text-white border-[#0F766E]"
                           : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
                       )}
@@ -735,7 +776,7 @@ export default function LearningRoadmapPage() {
                         <span
                           className={cn(
                             "text-[10px] font-bold px-1 rounded",
-                            selectedStage === tab.id
+                            selectedStage === tab.id && selectedUnitFilter === null
                               ? "bg-white/20 text-white"
                               : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
                           )}
@@ -750,10 +791,13 @@ export default function LearningRoadmapPage() {
                   <button
                     key={lv.code}
                     type="button"
-                    onClick={() => setSelectedStage(lv.code)}
+                    onClick={() => {
+                      setSelectedStage(lv.code);
+                      setSelectedUnitFilter(null);
+                    }}
                     className={cn(
                       "px-3 py-1.5 rounded-md text-xs font-semibold border transition inline-flex items-center gap-1.5",
-                      selectedStage === lv.code
+                      selectedStage === lv.code && selectedUnitFilter === null
                         ? "bg-[#0F766E] text-white border-[#0F766E]"
                         : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
                     )}
@@ -763,7 +807,7 @@ export default function LearningRoadmapPage() {
                       <span
                         className={cn(
                           "text-[10px] font-bold px-1 rounded",
-                          selectedStage === lv.code
+                          selectedStage === lv.code && selectedUnitFilter === null
                             ? "bg-white/20 text-white"
                             : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
                         )}
@@ -774,6 +818,48 @@ export default function LearningRoadmapPage() {
                   </button>
                 ))}
           </div>
+
+          {/* Quick Jump Bar for ALL Individual Units (Chặng 1 -> Chặng 12) */}
+          {allFlatUnits.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-200/70 dark:border-slate-800/70">
+              <span className="text-[11px] font-bold text-stone-500 dark:text-slate-400 mr-1">
+                Chọn nhanh Chặng:
+              </span>
+              {allFlatUnits.map((u) => {
+                const isUnitSelected = selectedUnitFilter === u.unitNo;
+                const isUnitDone = u.total > 0 && u.completed === u.total;
+                return (
+                  <button
+                    key={u.courseId}
+                    type="button"
+                    title={`Chặng ${u.unitNo} (${u.hskTag}): ${u.title}`}
+                    onClick={() => {
+                      if (isUnitSelected) {
+                        setSelectedUnitFilter(null);
+                      } else {
+                        setSelectedStage("ALL");
+                        setSelectedUnitFilter(u.unitNo);
+                      }
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-bold transition",
+                      isUnitSelected
+                        ? "bg-[#0F766E] text-white border-[#0F766E]"
+                        : isUnitDone
+                        ? "bg-emerald-50 dark:bg-emerald-950/35 border-emerald-500/40 text-emerald-800 dark:text-emerald-300 hover:border-[#0F766E]"
+                        : "bg-[#FAF9F5] dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]"
+                    )}
+                  >
+                    {isUnitDone && (
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                    )}
+                    <span>Chặng {u.unitNo}</span>
+                    <span className="opacity-70 font-normal">({u.completed}/{u.total})</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {modeToast && (
             <div className="rounded-lg border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
@@ -1008,7 +1094,14 @@ export default function LearningRoadmapPage() {
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-2.5 shrink-0">
+                          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                            <Link
+                              href={`/?unit=${unitNo}`}
+                              className="inline-flex items-center gap-1 rounded-md border border-teal-600/35 bg-teal-50/80 dark:bg-teal-950/40 px-2.5 py-1 text-[11px] font-bold text-[#0F766E] dark:text-teal-300 hover:bg-teal-100 transition"
+                            >
+                              <BookOpen className="h-3 w-3" />
+                              <span>Ôn Ngữ pháp Chặng {unitNo}</span>
+                            </Link>
                             <span className="text-[11px] font-semibold text-stone-600 dark:text-slate-400">
                               {course.completed_lessons}/{course.total_lessons} bước ({unitPct}%)
                             </span>

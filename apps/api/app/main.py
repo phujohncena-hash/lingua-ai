@@ -145,10 +145,13 @@ async def portable_tts_endpoint(
                     headers={"Cache-Control": "public, max-age=604800, immutable"},
                 )
 
-            if lang == "zh" and len(clean_text) <= 20:
+            if lang == "zh" and len(clean_text) <= 120:
                 youdao_url = f"https://dict.youdao.com/dictvoice?audio={quote(clean_text)}&le=zh"
                 yd = await client.get(youdao_url, headers=headers)
                 if yd.status_code == 200 and len(yd.content) > 0:
+                    if len(_TTS_PROXY_CACHE) >= _TTS_MAX_CACHE:
+                        _TTS_PROXY_CACHE.pop(next(iter(_TTS_PROXY_CACHE)))
+                    _TTS_PROXY_CACHE[cache_key] = yd.content
                     return Response(
                         content=yd.content,
                         media_type="audio/mpeg",
@@ -157,7 +160,7 @@ async def portable_tts_endpoint(
     except Exception as exc:
         logger.debug("TTS upstream unavailable: %s", exc)
 
-    return Response(content=b"", media_type="audio/mpeg", status_code=204)
+    return Response(content=b"", media_type="text/plain", status_code=502)
 
 
 if WEB_DIST_DIR is not None:

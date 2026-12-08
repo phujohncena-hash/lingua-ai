@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.quiz_utils import shuffle_options
 from app.models.exam import ExamAttempt, ExamModule, MockTest
 from app.models.progress import LearningMistake, SkillAssessment
 from app.models.user import UserProfile
@@ -193,7 +194,21 @@ async def get_exam_center_overview(
     for mt in mock_rows:
         mod = mt.exam_module
         rubric = mod.scoring_rubric_json or {}
-        sections = [ExamSectionItem(**s) for s in (mt.sections_json or [])]
+        sections = [
+            ExamSectionItem(
+                **{
+                    **s,
+                    "questions": [
+                        {
+                            **q,
+                            "options": shuffle_options(q.get("options", [])),
+                        }
+                        for q in s.get("questions", [])
+                    ],
+                }
+            )
+            for s in (mt.sections_json or [])
+        ]
         mock_specs.append(
             MockTestSpec(
                 mock_test_id=mt.id,
@@ -406,7 +421,7 @@ async def submit_mock_test_attempt(
             q = ExamQuestionItem(**q_raw)
             total_q += 1
             ans = payload.answers.get(q.question_id, "").strip()
-            is_ok = ans == q.correct_answer
+            is_ok = ans == q.correct_answer.strip()
             if is_ok:
                 total_correct += 1
                 sec_correct += 1

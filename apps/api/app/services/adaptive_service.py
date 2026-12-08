@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.quiz_utils import shuffle_options
 from app.models.curriculum import Course, LearningPath, ProficiencyLevel
 from app.models.progress import LearningMistake, LearningProgress, SkillAssessment
 from app.models.user import UserProfile
@@ -285,7 +286,9 @@ PLACEMENT_QUESTIONS: list[PlacementQuestionItem] = [
 
 def get_placement_test_catalog(language_code: str) -> PlacementTestCatalogResponse:
     questions = [
-        q for q in PLACEMENT_QUESTIONS if q.language_code == language_code
+        q.model_copy(update={"options": shuffle_options(q.options)})
+        for q in PLACEMENT_QUESTIONS
+        if q.language_code == language_code
     ]
     if language_code == "en":
         return PlacementTestCatalogResponse(
@@ -821,7 +824,7 @@ REMEDIATION_TEMPLATES: dict[str, dict[str, object]] = {
             "写议论文时切忌不要脱离主题空谈。",
         ],
         "correct_answer": "为了避免类似失误再次发生，团队制定了严格的复核流程。",
-        "explanation_vi": "'避免…再次发生' (tránh xảy ra lần nữa) đúng logic; các câu B/C/D đều mắc lỗi phủ định kép.",
+        "explanation_vi": "'避免…再次发生' (tránh xảy ra lần nữa) đúng logic; các phương án còn lại đều mắc lỗi phủ định kép.",
     },
 }
 
@@ -838,7 +841,7 @@ def _build_drill_for_mistake(m: LearningMistake) -> TargetedRemediationDrillItem
             target_correction=m.correct_suggestion,
             micro_lesson_rule_vi=str(tpl["micro_lesson_rule_vi"]),
             question_prompt=str(tpl["question_prompt"]),
-            options=list(tpl["options"]),  # type: ignore[arg-type]
+            options=shuffle_options(tpl["options"]),  # type: ignore[arg-type]
             correct_answer=str(tpl["correct_answer"]),
             explanation_vi=str(tpl["explanation_vi"]),
         )
@@ -854,12 +857,14 @@ def _build_drill_for_mistake(m: LearningMistake) -> TargetedRemediationDrillItem
         target_correction=m.correct_suggestion,
         micro_lesson_rule_vi=f"Quy tắc khắc phục lỗi [{m.category_tag}]: {m.explanation_vi}",
         question_prompt=f"Dựa trên phân tích lỗi sai trước đó ('{m.incorrect_input}'), đâu là cách diễn đạt/phát âm chuẩn xác nhất?",
-        options=[
-            m.correct_suggestion,
-            f"{distractor_1} (Lỗi cần tránh)",
-            "Bỏ qua hoàn toàn thành phần chính của câu",
-            "Giữ nguyên lỗi phát âm/ngữ pháp cũ",
-        ],
+        options=shuffle_options(
+            [
+                m.correct_suggestion,
+                f"{distractor_1} (Lỗi cần tránh)",
+                "Bỏ qua hoàn toàn thành phần chính của câu",
+                "Giữ nguyên lỗi phát âm/ngữ pháp cũ",
+            ]
+        ),
         correct_answer=m.correct_suggestion,
         explanation_vi=m.explanation_vi,
     )

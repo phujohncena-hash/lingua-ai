@@ -132,9 +132,9 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
 
   if (loading || !hub) {
     return (
-      <div className="p-8 space-y-6">
-        <div className="h-28 rounded-2xl bg-slate-900/60 border border-slate-800 animate-pulse" />
-        <div className="h-96 rounded-2xl bg-slate-900/60 border border-slate-800 animate-pulse" />
+      <div className="p-5 sm:p-8 space-y-5">
+        <div className="h-28 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 animate-pulse" />
+        <div className="h-96 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 animate-pulse" />
       </div>
     );
   }
@@ -273,8 +273,8 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
                       key={m.id}
                       className={`p-4 rounded-xl border space-y-2.5 transition ${
                         isResolved
-                          ? "bg-emerald-950/20 border-emerald-500/30"
-                          : "bg-slate-950/85 border-slate-800"
+                          ? "bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-500/35"
+                          : "bg-[#FAF9F5]/80 dark:bg-slate-950/85 border-stone-200 dark:border-slate-800"
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -295,35 +295,35 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                        <div className="p-2.5 rounded-lg bg-rose-950/30 border border-rose-500/25 text-rose-200">
-                          <span className="font-bold text-rose-400 block mb-0.5">
+                        <div className="p-2.5 rounded-lg bg-rose-50/90 dark:bg-rose-950/30 border border-rose-300/60 dark:border-rose-500/25 text-rose-900 dark:text-rose-200">
+                          <span className="font-bold text-rose-700 dark:text-rose-400 block mb-0.5">
                             Lỗi đã mắc:
                           </span>
                           {m.incorrect_input}
                         </div>
-                        <div className="p-2.5 rounded-lg bg-emerald-950/30 border border-emerald-500/25 text-emerald-200">
-                          <span className="font-bold text-emerald-400 block mb-0.5">
+                        <div className="p-2.5 rounded-lg bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-300/60 dark:border-emerald-500/25 text-emerald-900 dark:text-emerald-200">
+                          <span className="font-bold text-emerald-700 dark:text-emerald-400 block mb-0.5">
                             Cách diễn đạt / Phát âm chuẩn:
                           </span>
                           {m.correct_suggestion}
                         </div>
                       </div>
 
-                      <p className="text-xs text-slate-300 leading-relaxed">
+                      <p className="text-xs text-stone-700 dark:text-slate-300 leading-relaxed">
                         {m.explanation_vi}
                       </p>
 
                       {/* Mastery Progress Bar */}
                       <div className="flex items-center justify-between gap-3 pt-1">
-                        <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+                        <div className="flex-1 h-2 rounded bg-stone-200 dark:bg-slate-800 overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all ${
-                              isResolved ? "bg-emerald-500" : "bg-amber-500"
+                            className={`h-full rounded transition-all ${
+                              isResolved ? "bg-emerald-600" : "bg-amber-500"
                             }`}
                             style={{ width: `${masteryPct}%` }}
                           />
                         </div>
-                        <span className="text-[11px] font-bold text-slate-300">
+                        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
                           Mastery: {masteryPct}%
                         </span>
                       </div>
@@ -366,7 +366,7 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
               ) : (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <p className="text-xs text-slate-300">
+                    <p className="text-xs text-stone-600 dark:text-slate-300">
                       {remediationSession.coach_intro_vi}
                     </p>
                   </div>
@@ -379,7 +379,7 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
                       });
                       setRemediationAnswers(autoAns);
                     }}
-                    className="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold transition"
+                    className="text-xs px-2.5 py-1 rounded-md bg-stone-100 hover:bg-stone-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#0F766E] dark:text-emerald-300 border border-stone-200 dark:border-slate-700 font-semibold transition"
                   >
                     Chọn nhanh đáp án đúng để kiểm thử
                   </button>
@@ -440,13 +440,13 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
               )}
 
               {remediationResult && (
-                <div className="p-4 rounded-xl bg-emerald-950/35 border border-emerald-500/40 space-y-2 text-xs">
-                  <div className="font-bold text-emerald-300 flex items-center gap-1.5 text-sm">
+                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-500/40 space-y-2 text-xs">
+                  <div className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5 text-sm">
                     <CheckCircle2 className="w-4 h-4" />
                     Điểm ôn bù: {remediationResult.score_percent}% (+
                     {remediationResult.xp_awarded} XP)
                   </div>
-                  <p className="text-slate-200">
+                  <p className="text-slate-700 dark:text-slate-200">
                     {remediationResult.summary_vi}
                   </p>
                 </div>
@@ -462,13 +462,13 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
       {activeTab === "placement" && placementCatalog && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 space-y-4">
-            <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 space-y-5">
+            <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-stone-200 dark:border-slate-800 p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-bold text-white">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">
                     {placementCatalog.title_vi}
                   </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
+                  <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
                     {placementCatalog.description_vi}
                   </p>
                 </div>
@@ -490,47 +490,49 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
                 {placementCatalog.questions.map((q, idx) => (
                   <div
                     key={q.question_id}
-                    className="p-4 rounded-xl bg-slate-950/85 border border-slate-800 space-y-2.5"
+                    className="p-4 rounded-xl bg-[#FAF9F5]/85 dark:bg-slate-950/85 border border-stone-200 dark:border-slate-800 space-y-2.5"
                   >
                     <div className="flex items-center justify-between text-xs">
                       <span className="px-2.5 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/40 border border-teal-600/25 text-[#0F766E] dark:text-teal-300 font-semibold uppercase">
                         Câu {idx + 1} • Trục {q.skill_domain}
                       </span>
-                      <span className="text-slate-400">
+                      <span className="text-stone-500 dark:text-slate-400">
                         {q.level_band_label}{" "}
                         {q.hsk2_equivalent ? `(${q.hsk2_equivalent})` : ""}
                       </span>
                     </div>
 
                     {q.context_passage_or_transcript && (
-                      <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-sky-300 font-mono">
+                      <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 text-xs text-[#0F766E] dark:text-sky-300 font-mono">
                         {q.context_passage_or_transcript}
                       </div>
                     )}
 
-                    <div className="text-sm font-semibold text-white">
+                    <div className="text-sm font-semibold text-slate-900 dark:text-white">
                       {q.prompt}
                     </div>
 
                     <div className="space-y-1.5">
-                      {q.options.map((opt) => {
+                      {q.options.map((opt, optIdx) => {
+                        const letter = String.fromCharCode(65 + optIdx);
                         const chosen = placementAnswers[q.question_id] === opt;
                         return (
                           <button
-                            key={opt}
+                            key={`${q.question_id}-${opt}`}
                             onClick={() =>
                               setPlacementAnswers((prev) => ({
                                 ...prev,
                                 [q.question_id]: opt,
                               }))
                             }
-                            className={`w-full text-left px-3 py-2 rounded-lg text-xs transition border ${
+                            className={`w-full text-left px-3 py-2 rounded-lg text-xs transition border flex items-start gap-2 ${
                               chosen
                                 ? "bg-[#0F766E] text-white border-[#0F766E] font-semibold"
-                                : "bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700"
+                                : "bg-white dark:bg-slate-900 border-stone-200 dark:border-slate-800 text-slate-800 dark:text-slate-300 hover:border-[#0F766E]"
                             }`}
                           >
-                            {opt}
+                            <span className="font-bold shrink-0">{letter}.</span>
+                            <span>{opt}</span>
                           </button>
                         );
                       })}
@@ -552,8 +554,8 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
           </div>
 
           <div className="lg:col-span-5 space-y-6">
-            <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 space-y-4">
-              <h3 className="text-base font-bold text-white">
+            <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-stone-200 dark:border-slate-800 p-6 space-y-4">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Biểu Đồ 6-Axis Skill Radar Hiện Tại
               </h3>
               <SkillRadarChart
@@ -563,17 +565,17 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
               />
 
               {placementResult && (
-                <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/40 space-y-2 text-xs">
-                  <div className="text-sm font-bold text-emerald-300">
+                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/40 space-y-2 text-xs">
+                  <div className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
                     Kết quả xếp lớp: {placementResult.cefr_or_hsk3_estimate} (
                     {placementResult.overall_score_percent}%)
                   </div>
                   {placementResult.hsk2_equivalent && (
-                    <div className="text-amber-300 font-semibold">
+                    <div className="text-amber-700 dark:text-amber-300 font-semibold">
                       Quy chiếu song song: {placementResult.hsk2_equivalent}
                     </div>
                   )}
-                  <p className="text-slate-200 leading-relaxed">
+                  <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
                     {placementResult.diagnostic_recommendation_vi}
                   </p>
                 </div>
@@ -589,8 +591,8 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
       {activeTab === "analytics" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left 5 Columns: 6-Axis Skill Radar */}
-          <div className="lg:col-span-5 rounded-2xl bg-slate-900/90 border border-slate-800 p-6 space-y-4">
-            <h2 className="text-base font-bold text-white">
+          <div className="lg:col-span-5 rounded-xl bg-white dark:bg-slate-900/90 border border-stone-200 dark:border-slate-800 p-6 space-y-4">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Biểu Đồ Năng Lực Đa Chiều (6-Axis Skill Radar)
             </h2>
             <SkillRadarChart metrics={hub.skill_radar} />
@@ -599,13 +601,13 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
           {/* Right 7 Columns: Weekly Study Chart & Gamification Badges */}
           <div className="lg:col-span-7 space-y-6">
             {/* Weekly Study Bar Visualization */}
-            <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 space-y-4">
+            <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-stone-200 dark:border-slate-800 p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <Flame className="w-4 h-4 text-amber-400" />
+                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Flame className="w-4 h-4 text-amber-500 dark:text-amber-400" />
                   Thời Lượng Học Tập 7 Ngày Gần Nhất & Chuỗi Streak ({hub.current_streak_days} ngày)
                 </h3>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-stone-500 dark:text-slate-400">
                   Mục tiêu: {hub.daily_goal_minutes} phút/ngày
                 </span>
               </div>
@@ -619,10 +621,10 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
                       key={pt.day_label}
                       className="flex flex-col items-center gap-1.5 h-full justify-end"
                     >
-                      <span className="text-[10px] font-mono text-slate-300">
+                      <span className="text-[10px] font-mono text-slate-700 dark:text-slate-300">
                         {pt.minutes_studied}p
                       </span>
-                      <div className="w-full max-w-[36px] bg-slate-950 rounded-t-lg overflow-hidden flex items-end h-24 border border-slate-800">
+                      <div className="w-full max-w-[36px] bg-stone-100 dark:bg-slate-950 rounded-t-lg overflow-hidden flex items-end h-24 border border-stone-200 dark:border-slate-800">
                         <div
                           className={`w-full rounded-t-md transition-all ${
                             metGoal ? "bg-emerald-500" : "bg-[#0F766E]"
@@ -630,7 +632,7 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
                           style={{ height: `${pct}%` }}
                         />
                       </div>
-                      <span className="text-[10px] text-slate-400 font-semibold">
+                      <span className="text-[10px] text-stone-600 dark:text-slate-400 font-semibold">
                         {pt.day_label}
                       </span>
                     </div>
@@ -640,9 +642,9 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
             </div>
 
             {/* Gamification Badges */}
-            <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 space-y-4">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <Award className="w-4 h-4 text-amber-400" />
+            <div className="rounded-xl bg-white dark:bg-slate-900/90 border border-stone-200 dark:border-slate-800 p-6 space-y-4">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Award className="w-4 h-4 text-amber-500 dark:text-amber-400" />
                 Huy Hiệu Thành Tích & Gamification ({hub.total_xp} XP)
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -651,21 +653,21 @@ export default function AdaptivePersonalizationAndAnalyticsPage() {
                     key={b.badge_id}
                     className={`p-4 rounded-xl border flex items-start gap-3 ${
                       b.unlocked
-                        ? "bg-amber-950/20 border-amber-500/30"
-                        : "bg-slate-950/60 border-slate-800 opacity-60"
+                        ? "bg-amber-50/70 dark:bg-amber-950/20 border-amber-400/50 dark:border-amber-500/30"
+                        : "bg-stone-50 dark:bg-slate-950/60 border-stone-200 dark:border-slate-800 opacity-70"
                     }`}
                   >
-                    <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-300">
+                    <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300">
                       <Zap className="w-5 h-5" />
                     </div>
                     <div className="space-y-1">
-                      <div className="text-xs font-bold text-white">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white">
                         {b.title_vi}
                       </div>
-                      <p className="text-[11px] text-slate-300">
+                      <p className="text-[11px] text-stone-600 dark:text-slate-300">
                         {b.description_vi}
                       </p>
-                      <span className="inline-block text-[10px] font-semibold text-amber-300">
+                      <span className="inline-block text-[10px] font-semibold text-amber-700 dark:text-amber-300">
                         {b.progress_label}
                       </span>
                     </div>

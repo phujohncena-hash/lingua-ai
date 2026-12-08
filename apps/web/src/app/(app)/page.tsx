@@ -20,15 +20,17 @@ import {
   Mic,
   PenTool,
   Play,
+  RotateCcw,
   ShieldCheck,
   Trophy,
+  Unlock,
   Volume2,
   XCircle,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
 import { apiClient } from "@/lib/api";
 import { DashboardOverview, UnitStepNode } from "@/types";
-import { cn, speakNativeAudio } from "@/lib/utils";
+import { cn, speakNativeAudio, stopNativeAudio } from "@/lib/utils";
 import { GrammarListeningPlayer } from "@/components/lessons/GrammarListeningPlayer";
 import { GrammarQuickDrillsPanel } from "@/components/lessons/GrammarQuickDrillsPanel";
 
@@ -54,35 +56,95 @@ export default function MainDashboardPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [savingGoal, setSavingGoal] = useState<number | null>(null);
+  const [selectedUnit, setSelectedUnit] = useState<number | null>(null);
+  const [switchingUnit, setSwitchingUnit] = useState<boolean>(false);
+  const [unlockingStage, setUnlockingStage] = useState<boolean>(false);
 
   // Interactive Today's Grammar Studio state
   const [activeGrammarIdx, setActiveGrammarIdx] = useState<number>(0);
 
-  const loadDashboard = useCallback(async () => {
-    if (isLoadingAuth) return;
-    setLoading(true);
-    setError(null);
-    setActiveGrammarIdx(0);
-    try {
-      const res = await apiClient.getDashboardOverview(activeLanguage);
-      setData(res);
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeLanguage, isLoadingAuth]);
+  const loadDashboard = useCallback(
+    async (unitOverride?: number | null, silent = false) => {
+      if (isLoadingAuth) return;
+      if (silent) {
+        setSwitchingUnit(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      setActiveGrammarIdx(0);
+      stopNativeAudio();
+      try {
+        const res = await apiClient.getDashboardOverview(
+          activeLanguage,
+          unitOverride
+        );
+        setData(res);
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setLoading(false);
+        setSwitchingUnit(false);
+      }
+    },
+    [activeLanguage, isLoadingAuth]
+  );
 
   useEffect(() => {
-    void loadDashboard();
-  }, [loadDashboard]);
+    if (isLoadingAuth) return;
+    let initialUnit: number | null = null;
+    if (typeof window !== "undefined") {
+      const rawUnit = new URLSearchParams(window.location.search).get("unit");
+      const parsed = rawUnit ? parseInt(rawUnit, 10) : NaN;
+      if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 50) {
+        initialUnit = parsed;
+      }
+    }
+    setSelectedUnit(initialUnit);
+    void loadDashboard(initialUnit, false);
+    return () => {
+      stopNativeAudio();
+    };
+  }, [activeLanguage, isLoadingAuth, loadDashboard]);
+
+  const handleSelectUnit = async (unitNum: number | null) => {
+    setSelectedUnit(unitNum);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (unitNum && unitNum > 0) {
+        url.searchParams.set("unit", String(unitNum));
+      } else {
+        url.searchParams.delete("unit");
+      }
+      window.history.replaceState({}, "", url.toString());
+    }
+    await loadDashboard(unitNum, true);
+  };
+
+  const handleUnlockDisplayedStage = async (stageCode: string) => {
+    setUnlockingStage(true);
+    try {
+      await apiClient.unlockRoadmapLevel({
+        language_code: activeLanguage,
+        level_code: stageCode,
+      });
+      await loadDashboard(selectedUnit, true);
+    } catch {
+      // ignore transient error
+    } finally {
+      setUnlockingStage(false);
+    }
+  };
 
   const handleUpdateDailyGoal = async (minutes: number) => {
     setSavingGoal(minutes);
     try {
       await apiClient.updatePreferences({ daily_goal_minutes: minutes });
       await refreshUser();
-      const res = await apiClient.getDashboardOverview(activeLanguage);
+      const res = await apiClient.getDashboardOverview(
+        activeLanguage,
+        selectedUnit
+      );
       setData(res);
     } catch {
       // ignore transient error
@@ -114,6 +176,11 @@ export default function MainDashboardPage() {
 
   const isZh = activeLanguage === "zh";
   const plan = data.today_plan;
+  const allUnits = plan?.all_units || [];
+  const activeUnitNumber = plan?.active_unit_number ?? plan?.current_unit_number ?? 1;
+  const isViewingOtherUnit = Boolean(plan?.is_viewing_other_unit);
+  const displayedUnitInfo =
+    allUnits.find((u) => u.unit_number === plan?.current_unit_number) || null;
   const grammarFocus = plan?.grammar_focus;
   const grammarPoints = grammarFocus?.grammar_points || [];
   const listeningExamples = grammarFocus?.listening_examples || [];
@@ -159,7 +226,7 @@ export default function MainDashboardPage() {
       href: "/listening",
       icon: Headphones,
       title: "Luyện nghe",
-      sub: isZh ? "25 bài nghe HSK 1–6 & chép chính tả" : "Nghe hiểu & chép chính tả",
+      sub: isZh ? "35 bài nghe HSK 1–6 & chép chính tả" : "Nghe hiểu & chép chính tả",
     },
     {
       href: "/speaking",
@@ -273,19 +340,242 @@ export default function MainDashboardPage() {
       </section>
 
       {/* =====================================================================
+          ALL STAGES SWITCHER: Hiển thị toàn bộ các Chặng để học lại / xem trước
+         ===================================================================== */}
+      {plan && allUnits.length > 0 && (
+        <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3.5 shadow-none">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Compass className="h-4 w-4 text-[#0F766E] dark:text-teal-400" />
+                  <span>
+                    Toàn bộ {allUnits.length} Chặng học ({isZh ? "Pinyin → HSK 7–9" : "CEFR A1 → C2"})
+                  </span>
+                </h2>
+                {switchingUnit && (
+                  <span className="text-[11px] font-semibold text-[#0F766E] dark:text-teal-400">
+                    Đang tải chặng...
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-stone-500 dark:text-slate-400">
+                Bấm vào bất kỳ Chặng nào (như Chặng 1 đã hoàn thành) để ôn lại toàn bộ công thức Ngữ pháp, Hội thoại nghe, Bài tập nhanh và vào lại từng bài học.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {isViewingOtherUnit && (
+                <button
+                  type="button"
+                  onClick={() => void handleSelectUnit(null)}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-3 py-1.5 text-xs font-bold text-white transition"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Về Chặng đang học (Chặng {activeUnitNumber})</span>
+                </button>
+              )}
+              <Link
+                href="/roadmap"
+                className="inline-flex items-center gap-1 rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
+              >
+                <span>Bản đồ chi tiết</span>
+                <ArrowRight className="h-3.5 w-3.5 text-[#0F766E] dark:text-teal-400" />
+              </Link>
+            </div>
+          </div>
+
+          {/* All Units Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2">
+            {allUnits.map((u) => {
+              const isSelected = plan.current_unit_number === u.unit_number;
+              const isDone = u.status === "completed";
+              const isActiveFrontier = u.is_current_active;
+              const isLockedUnit = u.status === "locked";
+              const pct =
+                u.total_lessons > 0
+                  ? Math.round((u.completed_lessons / u.total_lessons) * 100)
+                  : 0;
+
+              return (
+                <button
+                  key={u.course_id}
+                  type="button"
+                  disabled={switchingUnit}
+                  onClick={() =>
+                    void handleSelectUnit(
+                      u.unit_number === activeUnitNumber ? null : u.unit_number
+                    )
+                  }
+                  title={`Chặng ${u.unit_number} (${u.hsk_tag}): ${u.short_title} — ${u.completed_lessons}/${u.total_lessons} bước`}
+                  className={cn(
+                    "group rounded-lg border p-2.5 text-left transition flex flex-col justify-between gap-2",
+                    isSelected
+                      ? "border-[#0F766E] bg-teal-50/90 dark:bg-teal-950/55 ring-1 ring-[#0F766E]/40"
+                      : isDone
+                      ? "border-emerald-500/35 bg-emerald-50/55 dark:bg-emerald-950/20 hover:border-[#0F766E]"
+                      : isActiveFrontier
+                      ? "border-amber-400/70 bg-amber-50/55 dark:bg-amber-950/20 hover:border-[#0F766E]"
+                      : "border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/75 dark:bg-slate-950/60 hover:border-[#0F766E]/70"
+                  )}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1 text-[11px] font-extrabold",
+                          isSelected
+                            ? "text-[#0F766E] dark:text-teal-300"
+                            : isDone
+                            ? "text-emerald-800 dark:text-emerald-300"
+                            : "text-slate-900 dark:text-white"
+                        )}
+                      >
+                        {isDone ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        ) : isActiveFrontier ? (
+                          <Play className="h-3 w-3 fill-current text-[#0F766E] dark:text-teal-400 shrink-0" />
+                        ) : isLockedUnit ? (
+                          <Lock className="h-3 w-3 text-stone-400 dark:text-slate-500 shrink-0" />
+                        ) : (
+                          <Circle className="h-3 w-3 text-[#0F766E] shrink-0" />
+                        )}
+                        <span>Chặng {u.unit_number}</span>
+                      </span>
+
+                      <span
+                        className={cn(
+                          "rounded px-1.5 py-0.5 text-[9px] font-bold shrink-0",
+                          isSelected
+                            ? "bg-[#0F766E] text-white"
+                            : isDone
+                            ? "bg-emerald-600/15 text-emerald-800 dark:text-emerald-300"
+                            : isActiveFrontier
+                            ? "bg-amber-500/20 text-amber-800 dark:text-amber-300"
+                            : "bg-stone-200/80 dark:bg-slate-800 text-stone-600 dark:text-slate-400"
+                        )}
+                      >
+                        {u.hsk_tag}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 leading-snug line-clamp-2 min-h-[2rem]">
+                      {u.short_title}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-semibold">
+                      <span
+                        className={cn(
+                          isDone
+                            ? "text-emerald-700 dark:text-emerald-300"
+                            : isActiveFrontier
+                            ? "text-[#0F766E] dark:text-teal-300"
+                            : "text-stone-500 dark:text-slate-400"
+                        )}
+                      >
+                        {isDone
+                          ? "Đã xong • Ôn lại"
+                          : isActiveFrontier
+                          ? "Đang học"
+                          : isLockedUnit
+                          ? "Xem trước"
+                          : "Đã mở"}
+                      </span>
+                      <span className="font-mono text-stone-600 dark:text-slate-400">
+                        {u.completed_lessons}/{u.total_lessons}
+                      </span>
+                    </div>
+                    <div className="h-1 w-full rounded bg-stone-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full transition-all",
+                          isDone ? "bg-emerald-600" : "bg-[#0F766E]"
+                        )}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* =====================================================================
           STAR SECTION: TRỌNG TÂM NGỮ PHÁP HÔM NAY (Interactive Grammar Studio)
          ===================================================================== */}
       {grammarFocus && grammarPoints.length > 0 && activeGrammar && (
         <section className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-none">
           <div className="h-1.5 w-full bg-[#0F766E]" />
           <div className="p-5 sm:p-6 space-y-5">
+            {/* Banner when reviewing an earlier stage (like Chặng 1) or previewing a future stage */}
+            {isViewingOtherUnit && displayedUnitInfo && (
+              <div
+                className={cn(
+                  "rounded-lg border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs",
+                  displayedUnitInfo.status === "completed"
+                    ? "border-emerald-500/35 bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200"
+                    : "border-amber-400/50 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200"
+                )}
+              >
+                <div className="space-y-0.5">
+                  <div className="font-bold">
+                    {displayedUnitInfo.status === "completed"
+                      ? `Đang ôn lại Chặng ${displayedUnitInfo.unit_number} (${displayedUnitInfo.hsk_tag}) — bạn có thể xem lại toàn bộ công thức, nghe mẫu câu và làm lại cả ${displayedUnitInfo.total_lessons} bài!`
+                      : `Đang xem trước Ngữ pháp & Bài tập nhanh Chặng ${displayedUnitInfo.unit_number} (${displayedUnitInfo.hsk_tag})`}
+                  </div>
+                  <div className="text-[11px] opacity-85">
+                    Tiến độ lộ trình chính của bạn hiện đang ở Chặng {activeUnitNumber}.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {displayedUnitInfo.status === "locked" && (
+                    <button
+                      type="button"
+                      disabled={unlockingStage}
+                      onClick={() =>
+                        void handleUnlockDisplayedStage(displayedUnitInfo.stage_code)
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 hover:bg-amber-700 px-3 py-1.5 text-xs font-bold text-white transition"
+                    >
+                      <Unlock className="h-3.5 w-3.5" />
+                      <span>
+                        {unlockingStage
+                          ? "Đang mở..."
+                          : `Mở khóa học tự do (${displayedUnitInfo.hsk_tag})`}
+                      </span>
+                    </button>
+                  )}
+                  {displayedUnitInfo.status !== "locked" &&
+                    displayedUnitInfo.first_lesson_id && (
+                      <Link
+                        href={`/lesson?id=${displayedUnitInfo.first_lesson_id}`}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-3 py-1.5 text-xs font-bold text-white transition"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                        <span>
+                          {displayedUnitInfo.status === "completed"
+                            ? `Học lại từ Bài 1 (Chặng ${displayedUnitInfo.unit_number})`
+                            : `Vào học Chặng ${displayedUnitInfo.unit_number}`}
+                        </span>
+                      </Link>
+                    )}
+                </div>
+              </div>
+            )}
+
             {/* Grammar Studio Header */}
             <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 border-b border-stone-200 dark:border-slate-800 pb-4">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] px-2.5 py-1 text-xs font-bold text-white">
                     <BookOpen className="h-3.5 w-3.5" />
-                    NGỮ PHÁP HÔM NAY
+                    {isViewingOtherUnit
+                      ? `NGỮ PHÁP CHẶNG ${plan?.current_unit_number ?? 1}`
+                      : "NGỮ PHÁP HÔM NAY"}
                   </span>
                   <span className="rounded-md border border-stone-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-stone-600 dark:text-slate-300">
                     {grammarFocus.stage_label}
@@ -307,7 +597,11 @@ export default function MainDashboardPage() {
                   className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-3.5 py-2 text-xs font-bold text-white shrink-0 transition"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
-                  <span>Học bài đầy đủ</span>
+                  <span>
+                    {isViewingOtherUnit && displayedUnitInfo?.status === "completed"
+                      ? `Ôn bài Chặng ${plan?.current_unit_number} đầy đủ`
+                      : "Học bài đầy đủ"}
+                  </span>
                 </Link>
               )}
             </div>
@@ -455,18 +749,32 @@ export default function MainDashboardPage() {
                 </div>
               </div>
 
-              {/* RIGHT: Interactive Grammar & Listening Quick Drills (7 questions incl. audio drills) */}
+              {/* RIGHT: Interactive Grammar & Listening Quick Drills (10 questions incl. audio drills) */}
               {quickDrills.length > 0 && (
                 <div className="lg:col-span-5 flex flex-col">
                   <GrammarQuickDrillsPanel
                     drills={quickDrills}
                     languageCode={activeLanguage}
-                    eyebrow="Luyện nhanh Ngữ pháp & Nghe tại chỗ"
+                    eyebrow={
+                      isViewingOtherUnit
+                        ? `Luyện nhanh Ngữ pháp & Nghe Chặng ${plan?.current_unit_number ?? 1}`
+                        : "Luyện nhanh Ngữ pháp & Nghe tại chỗ"
+                    }
                     footerCtaHref={
-                      primaryLesson ? `/lesson?id=${primaryLesson.lesson_id}` : undefined
+                      isViewingOtherUnit
+                        ? grammarFocus.linked_grammar_lesson_id
+                          ? `/lesson?id=${grammarFocus.linked_grammar_lesson_id}`
+                          : "/roadmap"
+                        : primaryLesson
+                        ? `/lesson?id=${primaryLesson.lesson_id}`
+                        : undefined
                     }
                     footerCtaLabel={
-                      primaryLesson
+                      isViewingOtherUnit
+                        ? grammarFocus.linked_grammar_lesson_id
+                          ? `Vào bài Chặng ${plan?.current_unit_number}`
+                          : "Mở lộ trình để mở khóa"
+                        : primaryLesson
                         ? `Làm trọn bài (+${primaryLesson.xp_reward} XP)`
                         : undefined
                     }
@@ -624,8 +932,8 @@ export default function MainDashboardPage() {
                               </span>
                             )}
                             {!step.is_today_target && step.status === "completed" && (
-                              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                                {step.best_score}%
+                              <span className="rounded bg-emerald-100 dark:bg-emerald-950/60 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                Ôn lại • {step.best_score}%
                               </span>
                             )}
                           </div>

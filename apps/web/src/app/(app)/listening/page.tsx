@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Headphones,
   Play,
@@ -42,6 +42,17 @@ export default function SmartListeningLabPage() {
   const [playingIndex, setPlayingIndex] = useState<number | null>(null);
   const [loopSentenceIndex, setLoopSentenceIndex] = useState<number | null>(null);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
+  const loopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loopIndexRef = useRef<number | null>(null);
+  const playAllRef = useRef<boolean>(false);
+  const playSessionRef = useRef<number>(0);
+
+  const clearAudioTimer = () => {
+    if (loopTimerRef.current) {
+      clearTimeout(loopTimerRef.current);
+      loopTimerRef.current = null;
+    }
+  };
 
   // Multi-Layer Transcript Visibility Toggles
   const [showTargetText, setShowTargetText] = useState<boolean>(true);
@@ -105,45 +116,107 @@ export default function SmartListeningLabPage() {
       });
     return () => {
       mounted = false;
+      playSessionRef.current += 1;
+      playAllRef.current = false;
+      loopIndexRef.current = null;
+      clearAudioTimer();
       stopNativeAudio();
     };
   }, [activeLanguage]);
 
-  useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined") {
-        stopNativeAudio();
-      }
-    };
-  }, [activeLanguage]);
-
-  const speakSentence = (text: string, index: number, isLoop = false) => {
-    speakNativeAudio(text, activeLanguage, {
-      rate: playbackSpeed,
-      onStart: () => setPlayingIndex(index),
-      onEnd: () => {
-        if (isLoop || loopSentenceIndex === index) {
-          setTimeout(() => speakSentence(text, index, true), 450);
-        } else {
-          setPlayingIndex(null);
-        }
-      },
-      onError: () => setPlayingIndex(null),
-    });
-  };
-
   const stopAudio = () => {
+    playSessionRef.current += 1;
+    playAllRef.current = false;
+    loopIndexRef.current = null;
+    clearAudioTimer();
     stopNativeAudio();
     setPlayingIndex(null);
     setLoopSentenceIndex(null);
   };
 
+  const speakSentence = (text: string, index: number, isLoop = false) => {
+    playSessionRef.current += 1;
+    const mySession = playSessionRef.current;
+    playAllRef.current = false;
+    clearAudioTimer();
+    loopIndexRef.current = isLoop ? index : null;
+
+    const runOnce = () => {
+      if (playSessionRef.current !== mySession) return;
+      speakNativeAudio(text, activeLanguage, {
+        rate: playbackSpeed,
+        onStart: () => {
+          if (playSessionRef.current === mySession) setPlayingIndex(index);
+        },
+        onEnd: () => {
+          if (playSessionRef.current !== mySession) return;
+          if (loopIndexRef.current === index) {
+            loopTimerRef.current = setTimeout(() => {
+              runOnce();
+            }, 450);
+          } else {
+            setPlayingIndex(null);
+          }
+        },
+        onError: () => {
+          if (playSessionRef.current === mySession) {
+            setPlayingIndex(null);
+            loopIndexRef.current = null;
+            setLoopSentenceIndex(null);
+          }
+        },
+      });
+    };
+
+    runOnce();
+  };
+
   const playFullTrack = () => {
-    if (!selectedTrack) return;
-    const fullText = selectedTrack.sentences
-      .map((s) => s.text_target)
-      .join(" ");
-    speakSentence(fullText, -1, false);
+    if (!selectedTrack || selectedTrack.sentences.length === 0) return;
+    stopAudio();
+    const mySession = playSessionRef.current;
+    playAllRef.current = true;
+    const sentences = selectedTrack.sentences;
+
+    const playAt = (pos: number) => {
+      if (
+        playSessionRef.current !== mySession ||
+        !playAllRef.current ||
+        pos >= sentences.length
+      ) {
+        if (playSessionRef.current === mySession) {
+          playAllRef.current = false;
+          setPlayingIndex(null);
+        }
+        return;
+      }
+      const seg = sentences[pos];
+      speakNativeAudio(seg.text_target, activeLanguage, {
+        rate: playbackSpeed,
+        onStart: () => {
+          if (playSessionRef.current === mySession) setPlayingIndex(seg.index);
+        },
+        onEnd: () => {
+          if (playSessionRef.current !== mySession) return;
+          if (playAllRef.current && pos + 1 < sentences.length) {
+            loopTimerRef.current = setTimeout(() => {
+              playAt(pos + 1);
+            }, 350);
+          } else {
+            playAllRef.current = false;
+            setPlayingIndex(null);
+          }
+        },
+        onError: () => {
+          if (playSessionRef.current === mySession) {
+            playAllRef.current = false;
+            setPlayingIndex(null);
+          }
+        },
+      });
+    };
+
+    playAt(0);
   };
 
   const handleSubmit = async () => {
@@ -718,11 +791,12 @@ export default function SmartListeningLabPage() {
                     </div>
                     {/* 3. Các ô đáp án: Nền #FFFFFF, viền #CBD5E1, chữ #0F172A font-medium */}
                     <div className="space-y-1.5">
-                      {q.options.map((opt) => {
+                      {q.options.map((opt, optIdx) => {
+                        const letter = String.fromCharCode(65 + optIdx);
                         const chosen = quizAnswers[q.question_id] === opt;
                         return (
                           <button
-                            key={opt}
+                            key={`${q.question_id}-${opt}`}
                             type="button"
                             onClick={() =>
                               setQuizAnswers((prev) => ({
@@ -730,13 +804,14 @@ export default function SmartListeningLabPage() {
                                 [q.question_id]: opt,
                               }))
                             }
-                            className={`w-full text-left px-3 py-2 rounded-md text-xs transition border ${
+                            className={`w-full text-left px-3 py-2 rounded-md text-xs transition border flex items-start gap-2 ${
                               chosen
                                 ? "bg-[#F0FDF4] dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-200 font-semibold ring-1 ring-[#0F766E]/20"
                                 : "bg-white dark:bg-slate-900 border-[#CBD5E1] dark:border-slate-700 text-[#0F172A] dark:text-slate-100 font-medium hover:border-[#0F766E]"
                             }`}
                           >
-                            {opt}
+                            <span className="font-bold shrink-0">{letter}.</span>
+                            <span>{opt}</span>
                           </button>
                         );
                       })}

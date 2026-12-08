@@ -185,8 +185,14 @@ export const apiClient = {
     });
   },
 
-  async getDashboardOverview(lang?: LanguageCode): Promise<DashboardOverview> {
-    const query = lang ? `?lang=${lang}` : "";
+  async getDashboardOverview(
+    lang?: LanguageCode,
+    unit?: number | null
+  ): Promise<DashboardOverview> {
+    const qs = new URLSearchParams();
+    if (lang) qs.set("lang", lang);
+    if (unit && unit > 0) qs.set("unit", String(unit));
+    const query = qs.toString() ? `?${qs.toString()}` : "";
     return apiFetch<DashboardOverview>(`/dashboard/overview${query}`);
   },
 
@@ -195,8 +201,14 @@ export const apiClient = {
     return apiFetch<RoadmapData>(`/roadmap${query}`);
   },
 
-  async getTodayStudyPlan(lang?: LanguageCode): Promise<TodayStudyPlan | null> {
-    const query = lang ? `?lang=${lang}` : "";
+  async getTodayStudyPlan(
+    lang?: LanguageCode,
+    unit?: number | null
+  ): Promise<TodayStudyPlan | null> {
+    const qs = new URLSearchParams();
+    if (lang) qs.set("lang", lang);
+    if (unit && unit > 0) qs.set("unit", String(unit));
+    const query = qs.toString() ? `?${qs.toString()}` : "";
     return apiFetch<TodayStudyPlan | null>(`/roadmap/today-plan${query}`);
   },
 

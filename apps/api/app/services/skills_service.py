@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.quiz_utils import shuffle_options
 from app.models.progress import LearningMistake, SkillAssessment
 from app.models.user import UserProfile
 from app.schemas.skills import (
@@ -358,7 +359,16 @@ LISTENING_CATALOG: list[ListeningTrackItem] = [
 
 
 def list_listening_tracks(language_code: str) -> list[ListeningTrackItem]:
-    return [t for t in LISTENING_CATALOG if t.language_code == language_code]
+    tracks: list[ListeningTrackItem] = []
+    for t in LISTENING_CATALOG:
+        if t.language_code != language_code:
+            continue
+        shuffled_qs = [
+            q.model_copy(update={"options": shuffle_options(q.options)})
+            for q in t.quiz_questions
+        ]
+        tracks.append(t.model_copy(update={"quiz_questions": shuffled_qs}))
+    return tracks
 
 
 async def submit_listening_exercise(
@@ -954,7 +964,16 @@ READING_CATALOG: list[ReadingPassageItem] = [
 
 
 def list_reading_passages(language_code: str) -> list[ReadingPassageItem]:
-    return [p for p in READING_CATALOG if p.language_code == language_code]
+    passages: list[ReadingPassageItem] = []
+    for p in READING_CATALOG:
+        if p.language_code != language_code:
+            continue
+        shuffled_qs = [
+            q.model_copy(update={"options": shuffle_options(q.options)})
+            for q in p.questions
+        ]
+        passages.append(p.model_copy(update={"questions": shuffled_qs}))
+    return passages
 
 
 async def submit_reading_quiz(

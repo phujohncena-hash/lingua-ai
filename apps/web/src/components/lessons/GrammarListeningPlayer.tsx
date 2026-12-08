@@ -35,6 +35,7 @@ export function GrammarListeningPlayer({
   const [isPlayingAll, setIsPlayingAll] = useState<boolean>(false);
 
   const playAllRef = useRef<boolean>(false);
+  const sessionIdRef = useRef<number>(0);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearPendingTimer = () => {
@@ -45,6 +46,7 @@ export function GrammarListeningPlayer({
   };
 
   const stopPlayback = () => {
+    sessionIdRef.current += 1;
     playAllRef.current = false;
     clearPendingTimer();
     stopNativeAudio();
@@ -54,6 +56,7 @@ export function GrammarListeningPlayer({
 
   useEffect(() => {
     return () => {
+      sessionIdRef.current += 1;
       playAllRef.current = false;
       clearPendingTimer();
       stopNativeAudio();
@@ -65,6 +68,8 @@ export function GrammarListeningPlayer({
   const isZh = languageCode === "zh";
 
   const playSingle = (idx: number) => {
+    sessionIdRef.current += 1;
+    const mySession = sessionIdRef.current;
     playAllRef.current = false;
     clearPendingTimer();
     setIsPlayingAll(false);
@@ -73,33 +78,45 @@ export function GrammarListeningPlayer({
 
     speakNativeAudio(item.hanzi, languageCode, {
       rate: playbackSpeed,
-      onStart: () => setPlayingIdx(idx),
-      onEnd: () => setPlayingIdx(null),
-      onError: () => setPlayingIdx(null),
+      onStart: () => {
+        if (sessionIdRef.current === mySession) setPlayingIdx(idx);
+      },
+      onEnd: () => {
+        if (sessionIdRef.current === mySession) setPlayingIdx(null);
+      },
+      onError: () => {
+        if (sessionIdRef.current === mySession) setPlayingIdx(null);
+      },
     });
   };
 
-  const playSequenceFrom = (idx: number) => {
-    if (!playAllRef.current || idx >= examples.length) {
-      playAllRef.current = false;
-      setIsPlayingAll(false);
-      setPlayingIdx(null);
+  const playSequenceFrom = (idx: number, mySession: number) => {
+    if (sessionIdRef.current !== mySession || !playAllRef.current || idx >= examples.length) {
+      if (sessionIdRef.current === mySession) {
+        playAllRef.current = false;
+        setIsPlayingAll(false);
+        setPlayingIdx(null);
+      }
       return;
     }
     const item = examples[idx];
     speakNativeAudio(item.hanzi, languageCode, {
       rate: playbackSpeed,
-      onStart: () => setPlayingIdx(idx),
+      onStart: () => {
+        if (sessionIdRef.current === mySession) setPlayingIdx(idx);
+      },
       onEnd: () => {
+        if (sessionIdRef.current !== mySession) return;
         if (playAllRef.current) {
           timeoutRef.current = setTimeout(() => {
-            playSequenceFrom(idx + 1);
+            playSequenceFrom(idx + 1, mySession);
           }, 360);
         } else {
           setPlayingIdx(null);
         }
       },
       onError: () => {
+        if (sessionIdRef.current !== mySession) return;
         playAllRef.current = false;
         setIsPlayingAll(false);
         setPlayingIdx(null);
@@ -109,9 +126,10 @@ export function GrammarListeningPlayer({
 
   const handlePlayAll = () => {
     stopPlayback();
+    const mySession = sessionIdRef.current;
     playAllRef.current = true;
     setIsPlayingAll(true);
-    playSequenceFrom(0);
+    playSequenceFrom(0, mySession);
   };
 
   return (
@@ -291,7 +309,7 @@ export function GrammarListeningPlayer({
           >
             <span>
               {isZh
-                ? "Mở kho 25 bài Luyện nghe HSK 1–6"
+                ? "Mở kho 35 bài Luyện nghe HSK 1–6"
                 : "Mở Phòng Luyện nghe chuyên sâu"}
             </span>
             <ArrowRight className="h-3.5 w-3.5" />

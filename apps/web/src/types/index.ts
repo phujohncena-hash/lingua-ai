@@ -188,6 +188,21 @@ export interface TodayGrammarFocus {
   linked_grammar_lesson_title?: string | null;
 }
 
+export interface UnitOverviewItem {
+  unit_number: number;
+  course_id: string;
+  title: string;
+  short_title: string;
+  stage_code: string;
+  hsk_tag: string;
+  completed_lessons: number;
+  total_lessons: number;
+  status: "completed" | "in_progress" | "unlocked" | "locked";
+  is_current_active: boolean;
+  first_lesson_id?: string | null;
+  next_lesson_id?: string | null;
+}
+
 export interface TodayStudyPlan {
   language_code: LanguageCode;
   day_number: number;
@@ -205,11 +220,14 @@ export interface TodayStudyPlan {
   current_stage_code: string;
   current_stage_title: string;
   current_unit_number: number;
+  active_unit_number?: number;
+  is_viewing_other_unit?: boolean;
   total_units: number;
   current_unit_title: string;
   current_unit_completed: number;
   current_unit_total: number;
   current_unit_steps: UnitStepNode[];
+  all_units?: UnitOverviewItem[];
   primary_lesson?: UnitStepNode | null;
   today_queue: UnitStepNode[];
   upcoming_nodes: UnitStepNode[];

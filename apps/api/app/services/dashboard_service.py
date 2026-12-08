@@ -22,7 +22,10 @@ from app.services.roadmap_service import (
 
 
 async def get_dashboard_overview(
-    db: AsyncSession, user: User, lang_override: str | None = None
+    db: AsyncSession,
+    user: User,
+    lang_override: str | None = None,
+    unit_override: int | None = None,
 ) -> DashboardOverviewResponse:
     """Build real-time dashboard metrics, 6-axis radar chart, next lesson, FSRS queue, and mistake memory."""
     profile = user.profile
@@ -221,6 +224,7 @@ async def get_dashboard_overview(
         language_code=lang_code,
         profile=profile,
         progress_map=progress_map,
+        selected_unit_number=unit_override,
     )
 
     return DashboardOverviewResponse(

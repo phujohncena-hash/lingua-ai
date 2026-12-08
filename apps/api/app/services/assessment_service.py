@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.ai.factory import AIProviderFactory
+from app.core.quiz_utils import shuffle_options
 from app.models.curriculum import (
     Course,
     Exercise,
@@ -228,7 +229,10 @@ async def submit_and_evaluate_exercise(
             )
         )
         remedial_drills = [
-            RemedialDrillItem.model_validate(d) for d in remedial_payload.get("drills", [])
+            RemedialDrillItem.model_validate(
+                {**d, "options": shuffle_options(d.get("options", []))}
+            )
+            for d in remedial_payload.get("drills", [])
         ]
 
     attempt = ExerciseAttempt(

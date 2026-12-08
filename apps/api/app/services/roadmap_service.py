@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.quiz_utils import shuffle_options
 from app.models.curriculum import (
     Course,
     Exercise,
@@ -34,9 +35,25 @@ from app.schemas.curriculum import (
     TodayGrammarPoint,
     TodayMissionItem,
     TodayStudyPlanSchema,
+    UnitOverviewItem,
     UnitStepNode,
 )
 from app.services.zh_grammar_focus_bank import get_grammar_focus_for_unit
+
+ZH_UNIT_HSK_TAG: dict[int, str] = {
+    1: "Pinyin",
+    2: "HSK 1",
+    3: "HSK 1",
+    4: "HSK 2",
+    5: "HSK 3",
+    6: "HSK 3",
+    7: "HSK 4",
+    8: "HSK 4",
+    9: "HSK 5–6",
+    10: "HSK 5–6",
+    11: "HSK 7–9",
+    12: "HSK 7–9",
+}
 
 
 def _is_today_utc(dt: datetime | None) -> bool:
@@ -284,6 +301,7 @@ async def build_today_study_plan(
     language_code: str,
     profile: UserProfile | None = None,
     progress_map: dict[uuid.UUID, LearningProgress] | None = None,
+    selected_unit_number: int | None = None,
 ) -> TodayStudyPlanSchema | None:
     """Build Today's Lesson spotlight, current unit milestone track, next checkpoint countdown, and daily missions."""
     if progress_map is None:
@@ -386,7 +404,7 @@ async def build_today_study_plan(
             is_today_target=is_target,
         )
 
-    # Determine active unit & primary lesson
+    # Determine active frontier unit & primary lesson
     if primary_idx is not None:
         active_lesson, active_course, active_level, _ = ordered_rows[primary_idx]
         primary_node = _to_step_node(active_lesson, active_course, is_target=True)
@@ -395,8 +413,92 @@ async def build_today_study_plan(
         active_lesson, active_course, active_level, _ = ordered_rows[-1]
         primary_node = None
 
-    active_unit_number = unit_number_by_course_id.get(active_course.id, 1)
-    unit_entries = course_lessons_map.get(active_course.id, [])
+    frontier_unit_number = unit_number_by_course_id.get(active_course.id, 1)
+
+    # Build overview list for ALL units (Chặng 1 -> Chặng N) so users can browse/review any stage
+    all_units: list[UnitOverviewItem] = []
+    course_by_unit_number: dict[int, tuple[Course, ProficiencyLevel]] = {}
+    for c_id, u_no in unit_number_by_course_id.items():
+        entries = course_lessons_map.get(c_id, [])
+        if not entries:
+            continue
+        c_obj = entries[0][1]
+        lv_obj = entries[0][2]
+        course_by_unit_number[u_no] = (c_obj, lv_obj)
+
+        u_total = len(entries)
+        u_done = 0
+        u_has_unlocked = False
+        u_has_in_progress = False
+        first_lid: uuid.UUID | None = entries[0][0].id
+        next_lid: uuid.UUID | None = None
+        for l_it, _c_it, _lv_it in entries:
+            p_it = progress_map.get(l_it.id)
+            st_it = p_it.status if p_it else "locked"
+            if st_it == "completed":
+                u_done += 1
+                u_has_unlocked = True
+            elif st_it in ("in_progress", "needs_remediation"):
+                u_has_unlocked = True
+                u_has_in_progress = True
+                if next_lid is None:
+                    next_lid = l_it.id
+            elif st_it == "unlocked":
+                u_has_unlocked = True
+                if next_lid is None:
+                    next_lid = l_it.id
+
+        if u_total > 0 and u_done == u_total:
+            u_status = "completed"
+            next_lid = first_lid
+        elif u_done > 0 or u_has_in_progress:
+            u_status = "in_progress"
+        elif u_has_unlocked:
+            u_status = "unlocked"
+        else:
+            u_status = "locked"
+
+        clean_short = re.sub(
+            r"^Chặng\s+\d+(\s*\([^)]*\))?:\s*", "", c_obj.title.strip(), flags=re.I
+        )
+        hsk_tag = (
+            ZH_UNIT_HSK_TAG.get(u_no, lv_obj.code)
+            if language_code == "zh"
+            else lv_obj.code
+        )
+        all_units.append(
+            UnitOverviewItem(
+                unit_number=u_no,
+                course_id=c_obj.id,
+                title=c_obj.title,
+                short_title=clean_short or c_obj.title,
+                stage_code=lv_obj.code,
+                hsk_tag=hsk_tag,
+                completed_lessons=u_done,
+                total_lessons=u_total,
+                status=u_status,  # type: ignore[arg-type]
+                is_current_active=(u_no == frontier_unit_number),
+                first_lesson_id=first_lid,
+                next_lesson_id=next_lid,
+            )
+        )
+
+    # Resolve which unit to display in Grammar Studio & Unit Stepper (default = active frontier unit)
+    if (
+        selected_unit_number is not None
+        and selected_unit_number in course_by_unit_number
+    ):
+        display_unit_number = selected_unit_number
+        display_course, display_level = course_by_unit_number[display_unit_number]
+        is_viewing_other_unit = display_unit_number != frontier_unit_number
+    else:
+        display_unit_number = frontier_unit_number
+        display_course = active_course
+        display_level = active_level
+        is_viewing_other_unit = False
+
+    active_unit_number = display_unit_number
+    unit_entries = course_lessons_map.get(display_course.id, [])
     current_unit_steps = [
         _to_step_node(
             l_item,
@@ -467,7 +569,7 @@ async def build_today_study_plan(
     vocab_reviewed_today = sum(1 for uv in uv_rows if _is_today_utc(uv.last_reviewed_at))
 
     practice_level = _resolve_practice_level_code(
-        language_code, active_level.code, active_course.order_index
+        language_code, display_level.code, display_course.order_index
     )
 
     # Build 3 concrete daily missions (Grammar-First Focus!)
@@ -483,7 +585,7 @@ async def build_today_study_plan(
                     else f"Học Ngữ pháp & Hoàn thành {primary_node.short_label}"
                 ),
                 subtitle_vi=(
-                    f"Đạt >= 80% để mở khóa Chặng {min(total_units, active_unit_number + 1)}!"
+                    f"Đạt >= 80% để mở khóa Chặng {min(total_units, frontier_unit_number + 1)}!"
                     if is_cp_today
                     else primary_node.title
                 ),
@@ -553,19 +655,34 @@ async def build_today_study_plan(
             )
         )
 
-    # Build Today's Grammar Focus Deep-Dive Package
-    raw_grammar_pack = get_grammar_focus_for_unit(language_code, active_unit_number)
-    linked_grammar_id: uuid.UUID | None = primary_node.lesson_id if primary_node else None
-    linked_grammar_title: str | None = primary_node.title if primary_node else None
-    # Prefer the earliest unlocked grammar lesson if current lesson is unlocked, else primary lesson
-    if primary_idx is not None and primary_node and primary_node.lesson_type != "grammar":
-        for idx in range(primary_idx, len(ordered_rows)):
-            l_item, _c, _lv, _p = ordered_rows[idx]
+    # Build Today's Grammar Focus Deep-Dive Package (for selected/displayed unit)
+    raw_grammar_pack = get_grammar_focus_for_unit(language_code, display_unit_number)
+    if is_viewing_other_unit:
+        linked_grammar_id = None
+        linked_grammar_title = None
+        # Prefer an unlocked/completed grammar lesson inside the selected unit, else first unlocked/completed lesson
+        for l_item, _c, _lv in unit_entries:
             p_item = progress_map.get(l_item.id)
-            if l_item.lesson_type == "grammar" and p_item and p_item.status != "locked":
-                linked_grammar_id = l_item.id
-                linked_grammar_title = l_item.title
-                break
+            if p_item and p_item.status != "locked":
+                if l_item.lesson_type == "grammar":
+                    linked_grammar_id = l_item.id
+                    linked_grammar_title = l_item.title
+                    break
+                if linked_grammar_id is None:
+                    linked_grammar_id = l_item.id
+                    linked_grammar_title = l_item.title
+    else:
+        linked_grammar_id = primary_node.lesson_id if primary_node else None
+        linked_grammar_title = primary_node.title if primary_node else None
+        # Prefer the earliest unlocked grammar lesson if current lesson is unlocked, else primary lesson
+        if primary_idx is not None and primary_node and primary_node.lesson_type != "grammar":
+            for idx in range(primary_idx, len(ordered_rows)):
+                l_item, _c, _lv, _p = ordered_rows[idx]
+                p_item = progress_map.get(l_item.id)
+                if l_item.lesson_type == "grammar" and p_item and p_item.status != "locked":
+                    linked_grammar_id = l_item.id
+                    linked_grammar_title = l_item.title
+                    break
 
     grammar_focus = TodayGrammarFocusSchema(
         focus_title_vi=raw_grammar_pack["focus_title_vi"],
@@ -599,14 +716,25 @@ async def build_today_study_plan(
     completed_missions_count = sum(1 for m in missions if m.completed)
 
     # Craft motivational message
-    if primary_node is None:
+    if is_viewing_other_unit:
+        if current_unit_completed == current_unit_total and current_unit_total > 0:
+            motivation_msg = (
+                f"Đang ôn tập lại Chặng {display_unit_number}/{total_units} ({current_unit_completed}/{current_unit_total} bước đã hoàn thành) • "
+                f"Tiến độ chính của bạn đang ở Chặng {frontier_unit_number}."
+            )
+        else:
+            motivation_msg = (
+                f"Đang xem trước Ngữ pháp & Bài tập Chặng {display_unit_number}/{total_units} • "
+                f"Tiến độ chính của bạn đang ở Chặng {frontier_unit_number}."
+            )
+    elif primary_node is None:
         motivation_msg = (
             f"Bạn đã hoàn thành 100% ({completed_lessons}/{total_lessons} bài) và vượt qua toàn bộ "
             f"{total_checkpoints} Bài Kiểm Tra Chặng!"
         )
     elif next_checkpoint and next_checkpoint.is_ready:
         motivation_msg = (
-            f"Bạn đã nắm xong 3 bài của Chặng {active_unit_number}! "
+            f"Bạn đã nắm xong 3 bài của Chặng {frontier_unit_number}! "
             f"Hôm nay hãy chinh phục Kiểm tra Chặng {next_checkpoint.checkpoint_number} (>= 80%) để mở khóa Chặng mới!"
         )
     elif next_checkpoint:
@@ -638,14 +766,17 @@ async def build_today_study_plan(
         roadmap_completion_percent=roadmap_pct,
         checkpoints_passed=checkpoints_passed,
         total_checkpoints=total_checkpoints,
-        current_stage_code=active_level.code,
-        current_stage_title=active_level.title,
-        current_unit_number=active_unit_number,
+        current_stage_code=display_level.code,
+        current_stage_title=display_level.title,
+        current_unit_number=display_unit_number,
+        active_unit_number=frontier_unit_number,
+        is_viewing_other_unit=is_viewing_other_unit,
         total_units=total_units,
-        current_unit_title=active_course.title,
+        current_unit_title=display_course.title,
         current_unit_completed=current_unit_completed,
         current_unit_total=current_unit_total,
         current_unit_steps=current_unit_steps,
+        all_units=all_units,
         primary_lesson=primary_node,
         today_queue=today_queue,
         upcoming_nodes=upcoming_nodes,
@@ -1021,6 +1152,13 @@ async def get_lesson_detail(
         for v in vocab_rows
     ]
 
+    def _build_shuffled_prompt(raw_prompt: dict) -> dict:
+        prompt_copy = dict(raw_prompt or {})
+        raw_opts = prompt_copy.get("options")
+        if isinstance(raw_opts, list) and len(raw_opts) > 1:
+            prompt_copy["options"] = shuffle_options(raw_opts)
+        return prompt_copy
+
     exercises_public = [
         ExercisePublicSchema(
             id=ex.id,
@@ -1037,7 +1175,7 @@ async def get_lesson_detail(
                     question_type=q.question_type,  # type: ignore[arg-type]
                     skill_tag=q.skill_tag,
                     points=q.points,
-                    prompt_json=q.prompt_json,
+                    prompt_json=_build_shuffled_prompt(q.prompt_json),
                 )
                 for q in sorted(ex.questions, key=lambda item: item.order_index)
             ],

@@ -144,29 +144,46 @@ export default function AIWritingAndHanziPage() {
     setStrokeEvalResult(null);
   }, [selectedHanzi]);
 
-  const startStroke = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / Math.max(1, rect.width);
+    const scaleY = canvas.height / Math.max(1, rect.height);
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  };
+
+  const startStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const rect = canvas.getBoundingClientRect();
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const { x, y } = getCanvasPoint(e);
     setIsDrawing(true);
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 8;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.beginPath();
-    ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+    ctx.moveTo(x, y);
   };
 
-  const moveStroke = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const moveStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawing) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const rect = canvas.getBoundingClientRect();
-    ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+    const { x, y } = getCanvasPoint(e);
+    ctx.lineTo(x, y);
     ctx.stroke();
   };
 
@@ -212,9 +229,9 @@ export default function AIWritingAndHanziPage() {
 
   if (loading) {
     return (
-      <div className="p-8 space-y-6">
-        <div className="h-24 rounded-2xl bg-slate-900/60 border border-slate-800 animate-pulse" />
-        <div className="h-96 rounded-2xl bg-slate-900/60 border border-slate-800 animate-pulse" />
+      <div className="p-5 sm:p-8 space-y-5">
+        <div className="h-24 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 animate-pulse" />
+        <div className="h-96 rounded-xl bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 animate-pulse" />
       </div>
     );
   }
@@ -308,7 +325,7 @@ export default function AIWritingAndHanziPage() {
               <div className="flex items-center justify-between text-xs font-bold text-slate-900 dark:text-white">
                 <span>Chọn đề luyện viết ({catalog.tasks.length} chủ đề phân cấp)</span>
                 <span className="text-[11px] font-medium text-stone-500 dark:text-slate-400">
-                  HSK 1 → HSK 6 &amp; BCT
+                  {"HSK 1 → HSK 6 & BCT"}
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
@@ -454,27 +471,27 @@ export default function AIWritingAndHanziPage() {
 
               {/* Inline Grammar & Lexical Corrections */}
               <div className="space-y-2.5">
-                <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                   Chi tiết sửa lỗi Ngữ pháp & Nâng cấp Từ vựng:
                 </div>
                 {evaluationResult.corrections.map((c, idx) => (
                   <div
                     key={idx}
-                    className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 text-xs"
+                    className="p-3.5 rounded-xl bg-[#FAF9F5] dark:bg-slate-950 border border-stone-200 dark:border-slate-800 space-y-1.5 text-xs"
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="line-through text-rose-400 font-medium">
+                      <span className="line-through text-rose-700 dark:text-rose-400 font-medium">
                         {c.original_snippet}
                       </span>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
-                      <span className="text-emerald-300 font-bold">
+                      <ArrowRight className="w-3.5 h-3.5 text-stone-400 dark:text-slate-500" />
+                      <span className="text-emerald-700 dark:text-emerald-300 font-bold">
                         {c.corrected_snippet}
                       </span>
-                      <span className="ml-auto px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-mono">
+                      <span className="ml-auto px-2 py-0.5 rounded bg-stone-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-mono">
                         {c.category_tag}
                       </span>
                     </div>
-                    <p className="text-slate-300 leading-relaxed">
+                    <p className="text-stone-700 dark:text-slate-300 leading-relaxed">
                       {c.explanation_vi}
                     </p>
                   </div>
@@ -482,14 +499,14 @@ export default function AIWritingAndHanziPage() {
               </div>
 
               {/* Upgraded Band 8.0+ / HSK Advanced Rewrite */}
-              <div className="p-4 rounded-xl bg-emerald-950/25 border border-emerald-500/30 space-y-2">
-                <div className="text-xs font-bold text-emerald-300 uppercase">
+              <div className="p-4 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/25 border border-emerald-500/35 space-y-2">
+                <div className="text-xs font-bold text-emerald-800 dark:text-emerald-300 uppercase">
                   Bản viết lại nâng cấp chuẩn Bản xứ (Upgraded Model Version):
                 </div>
-                <p className="text-sm text-white font-medium leading-relaxed">
+                <p className="text-sm text-slate-900 dark:text-white font-medium leading-relaxed font-hanzi">
                   {evaluationResult.upgraded_model_version}
                 </p>
-                <p className="text-xs text-slate-300 italic pt-1 border-t border-emerald-500/20">
+                <p className="text-xs text-stone-700 dark:text-slate-300 italic pt-1 border-t border-emerald-500/20">
                   Dịch nghĩa: {evaluationResult.upgraded_translation_vi}
                 </p>
               </div>
@@ -716,11 +733,12 @@ export default function AIWritingAndHanziPage() {
                     ref={canvasRef}
                     width={210}
                     height={210}
-                    onMouseDown={startStroke}
-                    onMouseMove={moveStroke}
-                    onMouseUp={endStroke}
-                    onMouseLeave={endStroke}
-                    className="rounded-xl bg-slate-950 cursor-crosshair border border-slate-800 shadow-inner max-w-full"
+                    onPointerDown={startStroke}
+                    onPointerMove={moveStroke}
+                    onPointerUp={endStroke}
+                    onPointerCancel={endStroke}
+                    onPointerLeave={endStroke}
+                    className="rounded-xl bg-slate-950 cursor-crosshair border border-slate-800 shadow-inner max-w-full touch-none"
                   />
                   <div className="flex items-center justify-between w-full text-xs text-slate-600 dark:text-slate-400 px-1">
                     <span>
@@ -783,13 +801,13 @@ export default function AIWritingAndHanziPage() {
               </div>
 
               {strokeEvalResult && (
-                <div className="p-3.5 rounded-xl bg-slate-950 border border-amber-500/40 text-xs space-y-1">
-                  <div className="font-bold text-white flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                <div className="p-3.5 rounded-xl bg-emerald-50/80 dark:bg-slate-950 border border-emerald-500/40 dark:border-amber-500/40 text-xs space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     Độ chính xác bút thuận: {strokeEvalResult.stroke_accuracy_score}% (+
                     {strokeEvalResult.xp_awarded} XP)
                   </div>
-                  <p className="text-slate-300">{strokeEvalResult.feedback_vi}</p>
+                  <p className="text-stone-700 dark:text-slate-300">{strokeEvalResult.feedback_vi}</p>
                 </div>
               )}
             </div>

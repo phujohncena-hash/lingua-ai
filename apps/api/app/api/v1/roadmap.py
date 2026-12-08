@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.ai.factory import AIProviderFactory
 from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.core.quiz_utils import shuffle_options
 from app.models.progress import LearningMistake
 from app.models.user import User
 from app.schemas.curriculum import RoadmapResponse, TodayStudyPlanSchema
@@ -43,6 +44,7 @@ async def get_roadmap_endpoint(
 @router.get("/today-plan", response_model=TodayStudyPlanSchema | None)
 async def get_today_study_plan_endpoint(
     lang: str | None = Query(default=None, pattern="^(en|zh)$"),
+    unit: int | None = Query(default=None, ge=1, le=50),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> TodayStudyPlanSchema | None:
@@ -53,6 +55,7 @@ async def get_today_study_plan_endpoint(
         user_id=current_user.id,
         language_code=target_lang,
         profile=current_user.profile,
+        selected_unit_number=unit,
     )
 
 
@@ -141,7 +144,12 @@ async def generate_remedial_endpoint(
         language_code=payload.language_code,
         generated_by_provider=llm.provider_name,
         coach_message_vi=remedial_data["coach_message_vi"],
-        drills=[RemedialDrillItem.model_validate(d) for d in remedial_data.get("drills", [])],
+        drills=[
+            RemedialDrillItem.model_validate(
+                {**d, "options": shuffle_options(d.get("options", []))}
+            )
+            for d in remedial_data.get("drills", [])
+        ],
         injected_memory_preview={
             "high_priority_mistakes_count": len(mistakes_dicts),
             "system_prompt_injected": system_prompt,

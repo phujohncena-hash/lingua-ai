@@ -9,6 +9,7 @@ and English CEFR levels. Designed specifically for Vietnamese learners:
 
 from typing import Any
 
+from app.core.quiz_utils import shuffle_options
 from app.services.zh_grammar_listening_expansion import EN_EXPANSION, ZH_UNIT_EXPANSIONS
 from app.services.zh_grammar_structures_extra import (
     ZH_EXTRA_GRAMMAR_POINTS,
@@ -1196,14 +1197,31 @@ def _merge_pack_with_expansion(
             merged_points.append({**ep, "examples": list(ep.get("examples", []))})
 
     merged_drills = [
-        {"audio_text": "", **qd} for qd in base_pack.get("quick_drills", [])
+        {
+            "audio_text": "",
+            **qd,
+            "options": shuffle_options(qd.get("options", [])),
+        }
+        for qd in base_pack.get("quick_drills", [])
     ]
     if expansion:
         merged_drills.extend(
-            {"audio_text": "", **qd} for qd in expansion.get("extra_drills", [])
+            {
+                "audio_text": "",
+                **qd,
+                "options": shuffle_options(qd.get("options", [])),
+            }
+            for qd in expansion.get("extra_drills", [])
         )
     if extra_struct_drills:
-        merged_drills.extend({"audio_text": "", **qd} for qd in extra_struct_drills)
+        merged_drills.extend(
+            {
+                "audio_text": "",
+                **qd,
+                "options": shuffle_options(qd.get("options", [])),
+            }
+            for qd in extra_struct_drills
+        )
 
     return {
         **base_pack,

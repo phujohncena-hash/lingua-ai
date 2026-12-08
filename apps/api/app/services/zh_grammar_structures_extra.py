@@ -158,7 +158,7 @@ ZH_EXTRA_GRAMMAR_POINTS: dict[int, list[dict[str, Any]]] = {
             "examples": [
                 {"hanzi": "通过持续培训，员工们明显增强了安全意识。", "pinyin": "Tōngguò chíxù péixùn, yuángōngmen míngxiǎn zēngqiáng le ānquán yìshi.", "meaning_vi": "Qua đào tạo liên tục, nhân viên đã nâng cao rõ rệt ý thức an toàn."},
                 {"hanzi": "学校采取多项措施，有效改善了同学们的学习条件。", "pinyin": "Xuéxiào cǎiqǔ duōxiàng cuòshī, yǒuxiào gǎishàn le tóngxuémen de xuéxí tiáojiàn.", "meaning_vi": "Nhà trường áp dụng nhiều biện pháp giúp cải thiện hiệu quả điều kiện học tập của học sinh."},
-                {"hanzi": "这段路程步行至少需要二十分钟。(Bỏ 以上!)", "pinyin": "Zhè duàn lùchéng bùxíng zhìshǎo xūyào èrshí fēnzhōng.", "meaning_vi": "Đoạn đường này đi bộ ít nhất cần 20 phút."},
+                {"hanzi": "这段路程步行至少需要二十分钟。", "pinyin": "Zhè duàn lùchéng bùxíng zhìshǎo xūyào èrshí fēnzhōng.", "meaning_vi": "Đoạn đường này đi bộ ít nhất cần 20 phút (lưu ý bỏ 以上 để tránh lặp nghĩa với 至少)."},
             ],
         },
         {

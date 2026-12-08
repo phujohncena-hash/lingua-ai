@@ -59,14 +59,19 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Fallback: If Google TTS returns non-200, try Youdao Chinese voice for short text
-    if (lang === "zh" && text.length <= 15) {
+    // Fallback: If Google TTS returns non-200, try Youdao Chinese voice
+    if (lang === "zh" && text.length <= 120) {
       const youdaoUrl = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(
         text
       )}&le=zh`;
       const ydRes = await fetch(youdaoUrl);
       if (ydRes.ok) {
         const ydBuffer = await ydRes.arrayBuffer();
+        if (ttsCache.size >= MAX_CACHE_SIZE) {
+          const firstKey = ttsCache.keys().next().value;
+          if (firstKey) ttsCache.delete(firstKey);
+        }
+        ttsCache.set(cacheKey, { buffer: ydBuffer, timestamp: Date.now() });
         return new NextResponse(ydBuffer, {
           status: 200,
           headers: {

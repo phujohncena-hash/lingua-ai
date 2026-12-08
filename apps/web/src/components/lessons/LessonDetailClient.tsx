@@ -27,7 +27,7 @@ import {
   LessonDetail,
   SubmitLessonExerciseResponse,
 } from "@/types";
-import { cn, speakNativeAudio } from "@/lib/utils";
+import { cn, shuffleQuizOptions, speakNativeAudio, stopNativeAudio } from "@/lib/utils";
 import { useApp } from "@/context/app-context";
 import { IpaBadge } from "@/components/IpaBadge";
 import { GrammarListeningPlayer } from "@/components/lessons/GrammarListeningPlayer";
@@ -116,6 +116,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
 
     return () => {
       isMounted = false;
+      stopNativeAudio();
     };
   }, [lessonId, isLoadingAuth]);
 
@@ -165,9 +166,17 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
       );
       setGradingResult(res);
       await refreshUser();
-      // Refresh lesson detail to reflect updated unit_steps & best_score
+      // Refresh lesson detail to reflect updated unit_steps & best_score while keeping current option order stable
       const updated = await apiClient.getLessonDetail(lesson.id);
-      setLesson(updated);
+      setLesson((prev) =>
+        prev
+          ? {
+              ...updated,
+              exercises: prev.exercises,
+              extra_drills: prev.extra_drills,
+            }
+          : updated
+      );
     } catch (err) {
       alert((err as Error).message);
     } finally {
@@ -176,6 +185,28 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
   };
 
   const handleRetryQuiz = () => {
+    stopNativeAudio();
+    setLesson((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        exercises: prev.exercises.map((ex) => ({
+          ...ex,
+          questions: ex.questions.map((q) => {
+            if (Array.isArray(q.prompt_json.options) && q.prompt_json.options.length > 1) {
+              return {
+                ...q,
+                prompt_json: {
+                  ...q.prompt_json,
+                  options: shuffleQuizOptions(q.prompt_json.options),
+                },
+              };
+            }
+            return q;
+          }),
+        })),
+      };
+    });
     setGradingResult(null);
     setSelectedAnswers({});
     setReorderTileOrder({});
@@ -1215,11 +1246,12 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      {options.map((opt) => {
+                      {options.map((opt, optIdx) => {
+                        const letter = String.fromCharCode(65 + optIdx);
                         const isSelected = currentVal === opt;
                         return (
                           <button
-                            key={opt}
+                            key={`${q.id}-${opt}`}
                             type="button"
                             onClick={() =>
                               setSelectedAnswers((prev) => ({
@@ -1228,13 +1260,23 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
                               }))
                             }
                             className={cn(
-                              "flex items-center justify-between rounded-md border p-3.5 text-left text-xs sm:text-sm font-semibold font-hanzi transition-all",
+                              "flex items-start gap-2 rounded-md border p-3.5 text-left text-xs sm:text-sm font-semibold font-hanzi transition-all",
                               isSelected
                                 ? "border-[#0F766E] bg-teal-50 dark:bg-teal-950/60 text-[#0F766E] dark:text-teal-200 ring-1 ring-[#0F766E]"
                                 : "border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]/50"
                             )}
                           >
-                            <span>{opt}</span>
+                            <span
+                              className={cn(
+                                "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[11px] font-sans font-bold mt-0.5",
+                                isSelected
+                                  ? "border-[#0F766E] bg-[#0F766E] text-white"
+                                  : "border-stone-300 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 text-stone-600 dark:text-slate-300"
+                              )}
+                            >
+                              {letter}
+                            </span>
+                            <span className="min-w-0 break-words">{opt}</span>
                           </button>
                         );
                       })}
@@ -1490,7 +1532,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
             languageCode={lesson.language_code}
             eyebrow={`Bộ bài tập mở rộng Chặng ${lesson.unit_number ?? 1}`}
             footerCtaHref="/listening"
-            footerCtaLabel="Luyện nghe thêm (25 bài HSK 1–6)"
+            footerCtaLabel="Luyện nghe thêm (35 bài HSK 1–6)"
           />
         </section>
       )}

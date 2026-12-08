@@ -13,8 +13,11 @@ router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 @router.get("/overview", response_model=DashboardOverviewResponse)
 async def dashboard_overview_endpoint(
     lang: str | None = Query(default=None, pattern="^(en|zh)$"),
+    unit: int | None = Query(default=None, ge=1, le=50),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardOverviewResponse:
-    """Return complete real-time Dashboard data for the active or requested language."""
-    return await get_dashboard_overview(db=db, user=current_user, lang_override=lang)
+    """Return complete real-time Dashboard data for the active or requested language (and optional unit preview/review)."""
+    return await get_dashboard_overview(
+        db=db, user=current_user, lang_override=lang, unit_override=unit
+    )

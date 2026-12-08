@@ -14,7 +14,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { LanguageCode, TodayGrammarDrill } from "@/types";
-import { cn, speakNativeAudio, stopNativeAudio } from "@/lib/utils";
+import { cn, shuffleQuizOptions, speakNativeAudio, stopNativeAudio } from "@/lib/utils";
 
 interface GrammarQuickDrillsPanelProps {
   drills: TodayGrammarDrill[];
@@ -33,37 +33,39 @@ export function GrammarQuickDrillsPanel({
   footerCtaHref,
   footerCtaLabel,
 }: GrammarQuickDrillsPanelProps) {
+  const [localDrills, setLocalDrills] = useState<TodayGrammarDrill[]>(drills);
   const [activeIdx, setActiveIdx] = useState<number>(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [revealedAudio, setRevealedAudio] = useState<Record<string, boolean>>(
     {}
   );
 
-  const firstId = drills[0]?.drill_id || "";
+  const drillsSignature = drills.map((d) => d.drill_id).join("|");
   useEffect(() => {
+    setLocalDrills(drills);
     setActiveIdx(0);
     setAnswers({});
     setRevealedAudio({});
     return () => {
       stopNativeAudio();
     };
-  }, [firstId, languageCode]);
+  }, [drillsSignature, languageCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!drills || drills.length === 0) return null;
+  if (!localDrills || localDrills.length === 0) return null;
 
-  const safeIdx = Math.min(activeIdx, drills.length - 1);
-  const activeDrill = drills[safeIdx];
+  const safeIdx = Math.min(activeIdx, localDrills.length - 1);
+  const activeDrill = localDrills[safeIdx];
   const chosen = answers[activeDrill.drill_id];
   const answered = Boolean(chosen);
   const hasAudio = Boolean(activeDrill.audio_text && activeDrill.audio_text.trim());
-  const audioCount = drills.filter(
+  const audioCount = localDrills.filter(
     (d) => d.audio_text && d.audio_text.trim().length > 0
   ).length;
 
-  const correctCount = drills.filter(
+  const correctCount = localDrills.filter(
     (d) => answers[d.drill_id] === d.correct_answer
   ).length;
-  const answeredCount = drills.filter((d) => Boolean(answers[d.drill_id])).length;
+  const answeredCount = localDrills.filter((d) => Boolean(answers[d.drill_id])).length;
   const showTranscript = Boolean(revealedAudio[activeDrill.drill_id] || answered);
 
   return (
@@ -77,7 +79,7 @@ export function GrammarQuickDrillsPanel({
                 {eyebrow}
               </span>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                {title || `Thực hành ngay (${correctCount}/${drills.length} đúng)`}
+                {title || `Thực hành ngay (${correctCount}/${localDrills.length} đúng)`}
               </h3>
             </div>
             {audioCount > 0 && (
@@ -90,7 +92,7 @@ export function GrammarQuickDrillsPanel({
 
           {/* Numbered Question Switcher */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {drills.map((d, dIdx) => {
+            {localDrills.map((d, dIdx) => {
               const ans = answers[d.drill_id];
               const isRight = ans === d.correct_answer;
               const isAudioQ = Boolean(d.audio_text && d.audio_text.trim());
@@ -129,7 +131,7 @@ export function GrammarQuickDrillsPanel({
         {/* Pattern Tag */}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="inline-flex rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-400/40 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
-            Câu {safeIdx + 1}/{drills.length} • {activeDrill.pattern_tag}
+            Câu {safeIdx + 1}/{localDrills.length} • {activeDrill.pattern_tag}
           </span>
         </div>
 
@@ -203,13 +205,14 @@ export function GrammarQuickDrillsPanel({
 
         {/* Options */}
         <div className="space-y-2">
-          {activeDrill.options.map((opt) => {
+          {activeDrill.options.map((opt, optIdx) => {
+            const letter = String.fromCharCode(65 + optIdx);
             const isChosen = chosen === opt;
             const isCorrectOpt = opt === activeDrill.correct_answer;
 
             return (
               <button
-                key={opt}
+                key={`${activeDrill.drill_id}-${opt}`}
                 type="button"
                 onClick={() =>
                   setAnswers((prev) => ({
@@ -226,7 +229,21 @@ export function GrammarQuickDrillsPanel({
                     : "border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]"
                 )}
               >
-                <span>{opt}</span>
+                <span className="flex items-start gap-2 min-w-0">
+                  <span
+                    className={cn(
+                      "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[11px] font-sans font-bold mt-0.5",
+                      answered && isCorrectOpt
+                        ? "border-emerald-500 bg-emerald-600 text-white"
+                        : answered && isChosen && !isCorrectOpt
+                        ? "border-rose-500 bg-rose-600 text-white"
+                        : "border-stone-300 dark:border-slate-700 bg-stone-50 dark:bg-slate-800 text-stone-600 dark:text-slate-300"
+                    )}
+                  >
+                    {letter}
+                  </span>
+                  <span className="min-w-0 break-words">{opt}</span>
+                </span>
                 {answered && isCorrectOpt && (
                   <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                 )}
@@ -265,6 +282,12 @@ export function GrammarQuickDrillsPanel({
             type="button"
             onClick={() => {
               stopNativeAudio();
+              setLocalDrills((prev) =>
+                prev.map((d) => ({
+                  ...d,
+                  options: shuffleQuizOptions(d.options),
+                }))
+              );
               setAnswers({});
               setRevealedAudio({});
               setActiveIdx(0);
@@ -272,7 +295,7 @@ export function GrammarQuickDrillsPanel({
             className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 dark:text-slate-400 hover:text-[#0F766E]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>Làm lại {drills.length} câu</span>
+            <span>Làm lại {localDrills.length} câu (xáo trộn đáp án)</span>
           </button>
         ) : (
           <span className="text-[11px] text-stone-500 dark:text-slate-400">
@@ -295,12 +318,12 @@ export function GrammarQuickDrillsPanel({
             </button>
           )}
 
-          {safeIdx < drills.length - 1 ? (
+          {safeIdx < localDrills.length - 1 ? (
             <button
               type="button"
               onClick={() => {
                 stopNativeAudio();
-                setActiveIdx((i) => Math.min(drills.length - 1, i + 1));
+                setActiveIdx((i) => Math.min(localDrills.length - 1, i + 1));
               }}
               className="inline-flex items-center gap-1 rounded-md border border-[#0F766E] bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-[#0F766E] dark:text-teal-300 hover:bg-teal-50 transition"
             >

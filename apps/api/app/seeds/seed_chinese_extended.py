@@ -1812,7 +1812,7 @@ async def ensure_chinese_extended_curriculum(db: AsyncSession) -> int:
                         "这次论坛邀请了来自高校、科研院所及企业的专家。",
                     ],
                     "correct_answer": "展会上展示了笔记本电脑、智能手机和电子产品。",
-                    "explanation_vi": "Laptop và smartphone đều là sản phẩm điện tử, không dùng '和' ngang hàng mà phải dùng '等' (như câu B).",
+                    "explanation_vi": "Laptop và smartphone đều là sản phẩm điện tử, không dùng '和' ngang hàng mà phải dùng '等' (để liệt kê rồi bao hàm).",
                 },
                 {
                     "skill_tag": "zh_hsk6_bingju_collocation",

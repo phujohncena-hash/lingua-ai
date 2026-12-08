@@ -110,7 +110,7 @@ ZH_EXTRA_CANONICAL_EXAMS: list[dict] = [
                         "source_reference": "HSK Standard Course 1 (Lesson 10)",
                         "explanation_vi": "Người mẹ chỉ vị trí rõ ràng: '在桌子上，电脑的旁边' (trên bàn, bên cạnh máy tính).",
                         "grammar_formula_vi": "Vị trí: Danh từ + 上/下/里/外/旁边 (VD: 桌子上 = trên bàn, 电脑旁边 = cạnh máy tính).",
-                        "distractor_analysis_vi": "Các đáp án B, C, D dùng phương vị từ khác (下面, 里面) không xuất hiện trong hội thoại.",
+                        "distractor_analysis_vi": "Các đáp án nhiễu dùng phương vị từ khác (下面, 里面) không xuất hiện trong hội thoại.",
                         "exam_tip_vi": "Thuộc lòng 5 phương vị từ hay thi nhất HSK 1: 上 (trên), 下 (dưới), 里 (trong), 前面 (trước), 旁边 (bên cạnh).",
                     },
                 ],

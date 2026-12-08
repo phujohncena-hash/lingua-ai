@@ -198,6 +198,21 @@ class TodayGrammarFocusSchema(BaseModel):
     linked_grammar_lesson_title: str | None = None
 
 
+class UnitOverviewItem(BaseModel):
+    unit_number: int
+    course_id: uuid.UUID
+    title: str
+    short_title: str
+    stage_code: str
+    hsk_tag: str
+    completed_lessons: int
+    total_lessons: int
+    status: Literal["completed", "in_progress", "unlocked", "locked"] = "locked"
+    is_current_active: bool = False
+    first_lesson_id: uuid.UUID | None = None
+    next_lesson_id: uuid.UUID | None = None
+
+
 class TodayStudyPlanSchema(BaseModel):
     language_code: str
     day_number: int
@@ -215,11 +230,14 @@ class TodayStudyPlanSchema(BaseModel):
     current_stage_code: str
     current_stage_title: str
     current_unit_number: int
+    active_unit_number: int = 1
+    is_viewing_other_unit: bool = False
     total_units: int
     current_unit_title: str
     current_unit_completed: int
     current_unit_total: int
     current_unit_steps: list[UnitStepNode] = Field(default_factory=list)
+    all_units: list[UnitOverviewItem] = Field(default_factory=list)
     primary_lesson: UnitStepNode | None = None
     today_queue: list[UnitStepNode] = Field(default_factory=list)
     upcoming_nodes: list[UnitStepNode] = Field(default_factory=list)

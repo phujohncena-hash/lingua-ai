@@ -18,7 +18,7 @@ import {
   SegmentedWordToken,
   SubmitReadingQuizResponse,
 } from "@/types";
-import { speakNativeAudio } from "@/lib/utils";
+import { speakNativeAudio, stopNativeAudio } from "@/lib/utils";
 import { IpaBadge } from "@/components/IpaBadge";
 
 export default function InteractiveReadingPage() {
@@ -69,10 +69,12 @@ export default function InteractiveReadingPage() {
       });
     return () => {
       mounted = false;
+      stopNativeAudio();
     };
   }, [activeLanguage]);
 
   const handleSelectPassage = (passage: ReadingPassageItem) => {
+    stopNativeAudio();
     setSelectedPassage(passage);
     setAnswers({});
     setQuizResult(null);
@@ -405,11 +407,12 @@ export default function InteractiveReadingPage() {
                       Câu {idx + 1}: {q.prompt}
                     </div>
                     <div className="space-y-1.5">
-                      {q.options.map((opt) => {
+                      {q.options.map((opt, optIdx) => {
+                        const letter = String.fromCharCode(65 + optIdx);
                         const chosen = answers[q.question_id] === opt;
                         return (
                           <button
-                            key={opt}
+                            key={`${q.question_id}-${opt}`}
                             type="button"
                             onClick={() =>
                               setAnswers((prev) => ({
@@ -417,13 +420,14 @@ export default function InteractiveReadingPage() {
                                 [q.question_id]: opt,
                               }))
                             }
-                            className={`w-full text-left px-3 py-2 rounded-md text-xs transition border ${
+                            className={`w-full text-left px-3 py-2 rounded-md text-xs transition border flex items-start gap-2 ${
                               chosen
                                 ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] dark:border-teal-500 text-[#0F766E] dark:text-teal-200 font-semibold"
                                 : "bg-white dark:bg-slate-900 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-stone-300"
                             }`}
                           >
-                            {opt}
+                            <span className="font-bold shrink-0">{letter}.</span>
+                            <span>{opt}</span>
                           </button>
                         );
                       })}

@@ -17,7 +17,6 @@ import {
   BookOpen,
   Repeat,
   Send,
-  Sparkles,
   Square,
   Volume2,
   X,
@@ -131,6 +130,7 @@ export default function AISpeakingStudioPage() {
 
     return () => {
       mounted = false;
+      stopNativeAudio();
     };
   }, [activeLanguage, isLoadingAuth]);
 
@@ -255,6 +255,7 @@ export default function AISpeakingStudioPage() {
       void handleStartNewSession(selectedScenarioId);
     }
     return () => {
+      stopNativeAudio();
       if (wsRef.current) {
         wsRef.current.close();
       }
@@ -816,18 +817,18 @@ export default function AISpeakingStudioPage() {
             onClick={() => void handleStartNewSession(selectedScenarioId, customTopic)}
             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 disabled:opacity-45 px-3.5 py-2 text-xs font-bold text-white transition shrink-0"
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <Mic className="h-3.5 w-3.5" />
             <span>Luyện chủ đề riêng</span>
           </button>
         </div>
 
         {/* Active Mistake Memory Injection Inspector Drawer */}
         {showMemoryPrompt && session && (
-          <div className="mt-4 rounded-2xl border border-amber-500/30 bg-amber-950/30 p-4 text-xs text-amber-200">
-            <div className="font-bold uppercase tracking-wider text-amber-300">
-              🧠 Active Mistake Injection:
+          <div className="mt-4 rounded-xl border border-amber-400/50 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 p-4 text-xs text-amber-900 dark:text-amber-200">
+            <div className="font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+              Active Mistake Injection:
             </div>
-            <pre className="mt-2 whitespace-pre-wrap rounded-xl border border-slate-800 bg-slate-950/90 p-3 font-mono text-[11px] text-slate-300">
+            <pre className="mt-2 whitespace-pre-wrap rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-950/90 p-3 font-mono text-[11px] text-slate-800 dark:text-slate-300">
               {session.active_memory_prompt}
             </pre>
           </div>
