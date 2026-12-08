@@ -852,8 +852,24 @@ export default function MainDashboardPage() {
                 )}
               </div>
 
-              {/* Active Lesson Info */}
-              {primaryLesson ? (
+              {/* Active Lesson Info (reflects selected Chặng when browsing/reviewing another stage!) */}
+              {isViewingOtherUnit && displayedUnitInfo ? (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-semibold text-[#0F766E] dark:text-teal-400">
+                    Chặng {displayedUnitInfo.unit_number}/{plan?.total_units} • {displayedUnitInfo.hsk_tag}
+                  </div>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">
+                    {displayedUnitInfo.short_title}
+                  </h2>
+                  <p className="text-xs text-stone-600 dark:text-slate-400 leading-relaxed">
+                    {displayedUnitInfo.status === "completed"
+                      ? `Bạn đã hoàn thành ${displayedUnitInfo.completed_lessons}/${displayedUnitInfo.total_lessons} bước của Chặng ${displayedUnitInfo.unit_number}. Bấm vào bất kỳ bài nào bên dưới để học lại.`
+                      : displayedUnitInfo.status === "locked"
+                      ? `Chặng ${displayedUnitInfo.unit_number} đang chờ mở theo lộ trình tuần tự — bạn có thể xem trước Ngữ pháp ở trên hoặc bấm mở khóa học tự do.`
+                      : `Chọn một bước bên dưới để tiếp tục học Chặng ${displayedUnitInfo.unit_number}.`}
+                  </p>
+                </div>
+              ) : primaryLesson ? (
                 <div className="space-y-1.5">
                   <div className="text-xs font-semibold text-stone-500 dark:text-slate-400">
                     {plan?.current_unit_title}
@@ -883,7 +899,7 @@ export default function MainDashboardPage() {
                     <span className="font-bold text-slate-800 dark:text-slate-200">
                       Tiến độ Chặng {plan.current_unit_number} ({plan.current_unit_completed}/{plan.current_unit_total} bước)
                     </span>
-                    {plan.next_checkpoint && (
+                    {!isViewingOtherUnit && plan.next_checkpoint ? (
                       <span
                         className={cn(
                           "font-semibold",
@@ -896,7 +912,20 @@ export default function MainDashboardPage() {
                           ? `Đã mở khóa Kiểm tra Chặng ${plan.next_checkpoint.checkpoint_number}!`
                           : `Còn ${plan.next_checkpoint.lessons_remaining} bài nữa → Kiểm tra Chặng ${plan.next_checkpoint.checkpoint_number}`}
                       </span>
-                    )}
+                    ) : isViewingOtherUnit && displayedUnitInfo?.status === "locked" ? (
+                      <button
+                        type="button"
+                        disabled={unlockingStage}
+                        onClick={() =>
+                          void handleUnlockDisplayedStage(displayedUnitInfo.stage_code)
+                        }
+                        className="font-bold text-amber-700 dark:text-amber-300 hover:underline"
+                      >
+                        {unlockingStage
+                          ? "Đang mở khóa..."
+                          : `Mở khóa ${displayedUnitInfo.hsk_tag} để học ngay →`}
+                      </button>
+                    ) : null}
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

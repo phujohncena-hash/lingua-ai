@@ -534,6 +534,13 @@ export default function LearningRoadmapPage() {
           }))
       : roadmap.levels.filter((lv) => lv.code === selectedStage);
 
+  const stageFilteredCourseIds = new Set(
+    stageFilteredLevels.flatMap((lv) => lv.courses.map((c) => c.id))
+  );
+  const stageFilteredUnits = allFlatUnits.filter((u) =>
+    stageFilteredCourseIds.has(u.courseId)
+  );
+
   const visibleLevels =
     selectedUnitFilter !== null
       ? stageFilteredLevels
@@ -670,8 +677,10 @@ export default function LearningRoadmapPage() {
             </div>
           </div>
 
-          {/* Today's Lesson + Next Checkpoint Live Strip */}
-          {plan?.primary_lesson && (
+          {/* Today's Lesson + Next Checkpoint Live Strip (shown on default ALL view so stage tabs focus cleanly on selected HSK level) */}
+          {plan?.primary_lesson &&
+            selectedStage === "ALL" &&
+            selectedUnitFilter === null && (
             <div className="rounded-xl border border-teal-600/25 bg-[#FAF9F5] dark:bg-slate-950/70 p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
                 <div
@@ -766,7 +775,7 @@ export default function LearningRoadmapPage() {
                       }}
                       className={cn(
                         "px-3 py-1.5 rounded-md text-xs font-semibold border transition inline-flex items-center gap-1.5",
-                        selectedStage === tab.id && selectedUnitFilter === null
+                        selectedStage === tab.id
                           ? "bg-[#0F766E] text-white border-[#0F766E]"
                           : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
                       )}
@@ -776,7 +785,7 @@ export default function LearningRoadmapPage() {
                         <span
                           className={cn(
                             "text-[10px] font-bold px-1 rounded",
-                            selectedStage === tab.id && selectedUnitFilter === null
+                            selectedStage === tab.id
                               ? "bg-white/20 text-white"
                               : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
                           )}
@@ -797,7 +806,7 @@ export default function LearningRoadmapPage() {
                     }}
                     className={cn(
                       "px-3 py-1.5 rounded-md text-xs font-semibold border transition inline-flex items-center gap-1.5",
-                      selectedStage === lv.code && selectedUnitFilter === null
+                      selectedStage === lv.code
                         ? "bg-[#0F766E] text-white border-[#0F766E]"
                         : "bg-stone-50 dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/50"
                     )}
@@ -807,7 +816,7 @@ export default function LearningRoadmapPage() {
                       <span
                         className={cn(
                           "text-[10px] font-bold px-1 rounded",
-                          selectedStage === lv.code && selectedUnitFilter === null
+                          selectedStage === lv.code
                             ? "bg-white/20 text-white"
                             : "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
                         )}
@@ -819,13 +828,26 @@ export default function LearningRoadmapPage() {
                 ))}
           </div>
 
-          {/* Quick Jump Bar for ALL Individual Units (Chặng 1 -> Chặng 12) */}
-          {allFlatUnits.length > 0 && (
+          {/* Quick Jump Bar for Units inside the Selected Stage (or ALL 12 Units when ALL is selected) */}
+          {stageFilteredUnits.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-200/70 dark:border-slate-800/70">
               <span className="text-[11px] font-bold text-stone-500 dark:text-slate-400 mr-1">
-                Chọn nhanh Chặng:
+                {activeZhTab
+                  ? `Chặng thuộc ${activeZhTab.label}:`
+                  : selectedStage !== "ALL"
+                  ? `Chặng thuộc ${selectedStage}:`
+                  : "Chọn nhanh Chặng:"}
               </span>
-              {allFlatUnits.map((u) => {
+              {stageFilteredUnits.length > 1 && selectedUnitFilter !== null && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedUnitFilter(null)}
+                  className="inline-flex items-center gap-1 rounded-md border border-stone-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
+                >
+                  Tất cả ({stageFilteredUnits.length} Chặng)
+                </button>
+              )}
+              {stageFilteredUnits.map((u) => {
                 const isUnitSelected = selectedUnitFilter === u.unitNo;
                 const isUnitDone = u.total > 0 && u.completed === u.total;
                 return (
@@ -837,7 +859,6 @@ export default function LearningRoadmapPage() {
                       if (isUnitSelected) {
                         setSelectedUnitFilter(null);
                       } else {
-                        setSelectedStage("ALL");
                         setSelectedUnitFilter(u.unitNo);
                       }
                     }}
@@ -853,7 +874,12 @@ export default function LearningRoadmapPage() {
                     {isUnitDone && (
                       <CheckCircle2 className="h-3 w-3 shrink-0" />
                     )}
-                    <span>Chặng {u.unitNo}</span>
+                    <span>
+                      Chặng {u.unitNo}
+                      {selectedStage === "ALL" && roadmap.language_code === "zh"
+                        ? ` • ${u.hskTag}`
+                        : ""}
+                    </span>
                     <span className="opacity-70 font-normal">({u.completed}/{u.total})</span>
                   </button>
                 );
@@ -870,77 +896,7 @@ export default function LearningRoadmapPage() {
         </div>
       </section>
 
-      {/* HSK 3.0 BAND 1 -> BAND 5 END-OF-LEVEL PRACTICE & SCRIPTED LISTENING HUB */}
-      {roadmap.language_code === "zh" && (
-        <section className="rounded-xl border border-teal-600/25 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-none">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-slate-800 pb-3">
-            <div>
-              <div className="inline-flex items-center gap-1.5 rounded bg-teal-50 dark:bg-teal-950/50 border border-teal-600/25 px-2 py-0.5 text-[11px] font-bold text-[#0F766E] dark:text-teal-300">
-                <Trophy className="h-3.5 w-3.5" />
-                LUYỆN TẬP KẾT THÚC TỪNG CẤP HSK 3.0 (CẤP 1 → CẤP 5)
-              </div>
-              <h2 className="mt-1 text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                Kho Đề Tổng kết & Kho Nghe có Script chuẩn HSK 3.0 (Cấp 1 đến Cấp 5)
-              </h2>
-              <p className="text-xs text-stone-500 dark:text-slate-400">
-                Mỗi khi học xong một cấp HSK 3.0, làm ngay Đề Tổng kết 14 câu (có Nghe ẩn/hiện Script & chữa chi tiết 4 lớp) và luyện thêm trong Kho 35 bài Nghe có Script.
-              </p>
-            </div>
-            <Link
-              href="/exams"
-              className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition shrink-0"
-            >
-              <GraduationCap className="h-3.5 w-3.5 text-[#0F766E]" />
-              <span>Xem tất cả phòng thi</span>
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            {HSK30_BAND1_5_GRADUATION_PACKS.map((pack) => (
-              <div
-                key={pack.band}
-                className="rounded-xl border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/80 dark:bg-slate-950/70 p-3.5 flex flex-col justify-between gap-3"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="rounded bg-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-white">
-                      {pack.label}
-                    </span>
-                    <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                      {pack.unitsHint}
-                    </span>
-                  </div>
-                  <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
-                    {pack.words}
-                  </div>
-                  <p className="text-[11px] text-stone-600 dark:text-slate-400 leading-snug font-hanzi">
-                    {pack.focus}
-                  </p>
-                </div>
-
-                <div className="space-y-1.5 pt-2 border-t border-stone-200/80 dark:border-slate-800">
-                  <Link
-                    href={`/exams?code=${pack.examCode}`}
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-2.5 py-1.5 text-[11px] font-bold text-white transition"
-                  >
-                    <ClipboardCheck className="h-3.5 w-3.5" />
-                    <span>Đề Tổng kết (14 câu)</span>
-                  </Link>
-                  <Link
-                    href={`/listening?band=${pack.band}`}
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-md border border-teal-600/35 bg-white dark:bg-slate-900 hover:bg-teal-50 dark:hover:bg-teal-950/40 px-2.5 py-1.5 text-[11px] font-bold text-[#0F766E] dark:text-teal-300 transition"
-                  >
-                    <Headphones className="h-3.5 w-3.5" />
-                    <span>Nghe có Script</span>
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* VISUAL MILESTONE ROADMAP BY STAGE & UNIT (CHẶNG) */}
+      {/* VISUAL MILESTONE ROADMAP BY STAGE & UNIT (CHẶNG) — Immediately below filter tabs! */}
       <div className="space-y-6">
         {visibleLevels.map((level) => {
           const basePrac = LEVEL_TO_PRACTICE[level.code];
@@ -1356,6 +1312,94 @@ export default function LearningRoadmapPage() {
           );
         })}
       </div>
+
+      {/* HSK 3.0 BAND 1 -> BAND 5 END-OF-LEVEL PRACTICE & SCRIPTED LISTENING HUB */}
+      {roadmap.language_code === "zh" && (
+        <section className="rounded-xl border border-teal-600/25 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-none">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 dark:border-slate-800 pb-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded bg-teal-50 dark:bg-teal-950/50 border border-teal-600/25 px-2 py-0.5 text-[11px] font-bold text-[#0F766E] dark:text-teal-300">
+                <Trophy className="h-3.5 w-3.5" />
+                LUYỆN TẬP KẾT THÚC TỪNG CẤP HSK 3.0 (CẤP 1 → CẤP 5)
+              </div>
+              <h2 className="mt-1 text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                Kho Đề Tổng kết & Kho Nghe có Script chuẩn HSK 3.0 (Cấp 1 đến Cấp 5)
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-slate-400">
+                Mỗi khi học xong một cấp HSK 3.0, làm ngay Đề Tổng kết 14 câu (có Nghe ẩn/hiện Script & chữa chi tiết 4 lớp) và luyện thêm trong Kho 35 bài Nghe có Script.
+              </p>
+            </div>
+            <Link
+              href="/exams"
+              className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 dark:border-slate-700 bg-[#FAF9F5] dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition shrink-0"
+            >
+              <GraduationCap className="h-3.5 w-3.5 text-[#0F766E]" />
+              <span>Xem tất cả phòng thi</span>
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {HSK30_BAND1_5_GRADUATION_PACKS.map((pack) => {
+              const isHighlightedPack =
+                (selectedStage === "PINYIN" || selectedStage === "HSK1" || selectedStage === "HSK2")
+                  ? pack.band === "B1"
+                  : selectedStage === "HSK3"
+                  ? pack.band === "B2"
+                  : selectedStage === "HSK4"
+                  ? pack.band === "B3"
+                  : selectedStage === "HSK5-6"
+                  ? pack.band === "B4" || pack.band === "B5"
+                  : false;
+
+              return (
+                <div
+                  key={pack.band}
+                  className={cn(
+                    "rounded-xl border p-3.5 flex flex-col justify-between gap-3 transition",
+                    isHighlightedPack
+                      ? "border-[#0F766E] bg-teal-50/70 dark:bg-teal-950/35 ring-1 ring-[#0F766E]/30"
+                      : "border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/80 dark:bg-slate-950/70"
+                  )}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="rounded bg-[#0F766E] px-2 py-0.5 text-[11px] font-bold text-white">
+                        {pack.label}
+                      </span>
+                      <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                        {pack.unitsHint}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                      {pack.words}
+                    </div>
+                    <p className="text-[11px] text-stone-600 dark:text-slate-400 leading-snug font-hanzi">
+                      {pack.focus}
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5 pt-2 border-t border-stone-200/80 dark:border-slate-800">
+                    <Link
+                      href={`/exams?code=${pack.examCode}`}
+                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-2.5 py-1.5 text-[11px] font-bold text-white transition"
+                    >
+                      <ClipboardCheck className="h-3.5 w-3.5" />
+                      <span>Đề Tổng kết (14 câu)</span>
+                    </Link>
+                    <Link
+                      href={`/listening?band=${pack.band}`}
+                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-md border border-teal-600/35 bg-white dark:bg-slate-900 hover:bg-teal-50 dark:hover:bg-teal-950/40 px-2.5 py-1.5 text-[11px] font-bold text-[#0F766E] dark:text-teal-300 transition"
+                    >
+                      <Headphones className="h-3.5 w-3.5" />
+                      <span>Nghe có Script</span>
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Collapsible HSK Timeline Estimator */}
       {roadmap.language_code === "zh" && (
