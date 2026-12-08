@@ -613,7 +613,7 @@ export default function LearningRoadmapPage() {
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#0F766E] dark:text-teal-400">
                 <span className="rounded bg-teal-50 dark:bg-teal-950/50 border border-teal-600/25 px-2 py-0.5">
-                  Chu kỳ: 3 Bài học → 1 Kiểm tra Chặng
+                  Chu kỳ: Chuyên đề chuẩn HSK → 1 Kiểm tra Chặng
                 </span>
                 <span className="text-stone-500 dark:text-slate-400 font-semibold">
                   {completedLessons}/{totalLessons} bài ({overallPct}%) •{" "}
@@ -627,7 +627,7 @@ export default function LearningRoadmapPage() {
               </h1>
               <p className="text-xs sm:text-sm text-stone-500 dark:text-slate-400 max-w-3xl">
                 {roadmap.language_code === "zh"
-                  ? "Thiết kế theo Giáo trình Chuẩn HSK (Standard Course 1–4) & HSK 3.0 Official Syllabus: cứ học xong 3 bài chuyên đề sẽ mở 1 Bài Kiểm Tra Tổng Hợp Chặng (>= 80% để nhận huy hiệu & sang chặng mới)."
+                  ? "Thiết kế chi tiết theo Giáo trình Chuẩn HSK (Standard Course 1–6) & HSK 3.0 Official Syllabus: hoàn thành các bài chuyên đề của từng chặng sẽ mở 1 Bài Kiểm Tra Tổng Hợp Chặng (>= 80% để nhận huy hiệu & sang chặng mới)."
                   : "Học từng bước theo lộ trình tuần tự kèm bài kiểm tra tổng hợp cuối mỗi chặng để giữ động lực rõ ràng."}
               </p>
             </div>

@@ -3,7 +3,7 @@ import re
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -68,7 +68,7 @@ def _is_today_utc(dt: datetime | None) -> bool:
 def _short_lesson_label(lesson: Lesson, unit_number: int) -> str:
     if lesson.is_gatekeeper:
         return f"Kiểm tra Chặng {unit_number}"
-    m = re.match(r"^(Bài\s+\d+|Lesson\s+[\d.]+)", lesson.title.strip())
+    m = re.match(r"^(Bài\s+[\d.]+|Lesson\s+[\d.]+)", lesson.title.strip())
     if m:
         return m.group(1)
     return f"Bài {lesson.order_index}"
@@ -734,7 +734,7 @@ async def build_today_study_plan(
         )
     elif next_checkpoint and next_checkpoint.is_ready:
         motivation_msg = (
-            f"Bạn đã nắm xong 3 bài của Chặng {frontier_unit_number}! "
+            f"Bạn đã nắm xong các bài chuyên đề của Chặng {frontier_unit_number}! "
             f"Hôm nay hãy chinh phục Kiểm tra Chặng {next_checkpoint.checkpoint_number} (>= 80%) để mở khóa Chặng mới!"
         )
     elif next_checkpoint:
@@ -1064,11 +1064,21 @@ async def get_lesson_detail(
         path.language_code, level.code, course.order_index
     )
 
-    # Smart HSK level-matched vocabulary loading
-    lesson_offset = max(0, (max(1, course.order_index) - 1) * 36 + (max(1, lesson.order_index) - 1) * 12)
+    # Smart HSK level-matched vocabulary loading — give every detailed lesson inside a unit
+    # its own distinct 12-word batch without overshooting the HSK vocabulary pool.
+    lesson_offset = max(0, (max(1, course.order_index) - 1) * 72 + (max(1, lesson.order_index) - 1) * 12)
     vocab_rows: list[Vocabulary] = []
 
     if path.language_code == "zh" and practice_level.startswith("HSK2-"):
+        pool_count = (
+            await db.execute(
+                select(func.count(Vocabulary.id)).where(
+                    Vocabulary.language_code == "zh",
+                    Vocabulary.hsk2_level_tag == practice_level,
+                )
+            )
+        ).scalar_one()
+        safe_offset = (lesson_offset % max(1, pool_count - 11)) if pool_count > 12 else 0
         vocab_rows = list(
             (
                 await db.execute(
@@ -1078,7 +1088,7 @@ async def get_lesson_detail(
                         Vocabulary.hsk2_level_tag == practice_level,
                     )
                     .order_by(Vocabulary.created_at.asc(), Vocabulary.term.asc())
-                    .offset(lesson_offset % 120)
+                    .offset(safe_offset)
                     .limit(12)
                 )
             )

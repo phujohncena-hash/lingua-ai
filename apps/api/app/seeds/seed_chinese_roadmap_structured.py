@@ -2996,7 +2996,7 @@ async def ensure_chinese_structured_roadmap(db: AsyncSession) -> int:
         )
     ).scalar_one_or_none()
 
-    if total_zh_lessons == 48 and total_zh_gatekeepers == 12 and marker_exists is not None:
+    if total_zh_lessons >= 48 and total_zh_gatekeepers >= 12 and marker_exists is not None:
         return 0
 
     levels = {

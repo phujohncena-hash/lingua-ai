@@ -303,7 +303,7 @@ export function LessonDetailClient({ paramId }: { paramId?: string }) {
 
           {/* Unit Mini-Stepper */}
           {lesson.unit_steps && lesson.unit_steps.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 pt-1">
               {lesson.unit_steps.map((step) => {
                 const isCurrent = step.lesson_id === lesson.id;
                 const isLocked = step.status === "locked";

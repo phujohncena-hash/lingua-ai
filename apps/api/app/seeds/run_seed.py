@@ -17,6 +17,7 @@ from app.seeds.import_hsk_vocab import import_complete_hsk_vocabulary
 from app.seeds.seed_chinese import seed_chinese_curriculum
 from app.seeds.seed_chinese_extended import ensure_chinese_extended_curriculum
 from app.seeds.seed_chinese_grammar_exercises import ensure_chinese_grammar_exercises_expanded
+from app.seeds.seed_chinese_roadmap_detailed import ensure_chinese_detailed_roadmap
 from app.seeds.seed_chinese_roadmap_structured import ensure_chinese_structured_roadmap
 from app.seeds.seed_english import seed_english_curriculum
 
@@ -51,6 +52,7 @@ async def ensure_database_seeded() -> None:
             await ensure_chinese_extended_curriculum(db)
             await ensure_chinese_structured_roadmap(db)
             await ensure_chinese_grammar_exercises_expanded(db)
+            await ensure_chinese_detailed_roadmap(db)
             await import_complete_hsk_vocabulary(db)
             return
 
@@ -113,6 +115,7 @@ async def _seed_all_data(db: AsyncSession) -> None:
     await ensure_chinese_extended_curriculum(db)
     await ensure_chinese_structured_roadmap(db)
     await ensure_chinese_grammar_exercises_expanded(db)
+    await ensure_chinese_detailed_roadmap(db)
 
     # 3. Seed Official Exam Modules (Preview for Exam Center)
     exam_ielts = ExamModule(

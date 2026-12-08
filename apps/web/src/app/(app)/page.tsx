@@ -928,7 +928,7 @@ export default function MainDashboardPage() {
                     ) : null}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
                     {plan.current_unit_steps.map((step) => {
                       const canOpen = step.status !== "locked";
                       const cardContent = (
@@ -1180,7 +1180,7 @@ export default function MainDashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                Nhịp học sắp tới (Cứ 3 bài học → 1 Bài Kiểm Tra Chặng)
+                Nhịp học sắp tới (Hoàn thành bài chuyên đề → Kiểm tra Chặng)
               </h2>
               <p className="text-xs text-stone-500 dark:text-slate-400">
                 Hoàn thành lần lượt từng bước để mở khóa bài kiểm tra tổng hợp và nâng cấp độ.
