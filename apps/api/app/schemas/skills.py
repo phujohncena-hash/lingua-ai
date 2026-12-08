@@ -316,6 +316,25 @@ class HSKLevelStat(BaseModel):
     mastered_count: int
 
 
+class VocabGroupStat(BaseModel):
+    code: str
+    label_vi: str
+    sub_label: str = ""
+    group_type: Literal["topic", "pack", "pinyin_letter", "pinyin_initial", "radical"]
+    total_words: int
+    hsk1_2_words: int = 0
+
+
+class VocabularyCollectionsResponse(BaseModel):
+    language_code: Literal["en", "zh"]
+    total_words: int
+    topics: list[VocabGroupStat] = Field(default_factory=list)
+    packs: list[VocabGroupStat] = Field(default_factory=list)
+    pinyin_letters: list[VocabGroupStat] = Field(default_factory=list)
+    pinyin_initials: list[VocabGroupStat] = Field(default_factory=list)
+    radicals: list[VocabGroupStat] = Field(default_factory=list)
+
+
 class VocabularyCatalogItem(BaseModel):
     vocabulary_id: uuid.UUID
     language_code: Literal["en", "zh"]
@@ -358,6 +377,9 @@ class EnrollVocabBatchRequest(BaseModel):
     vocabulary_ids: list[uuid.UUID] | None = None
     system: Literal["hsk3", "hsk2"] = "hsk3"
     level: str | None = None
+    topic: str | None = None
+    pinyin_initial: str | None = None
+    radical: str | None = None
     count: int = Field(default=20, ge=1, le=500)
 
 
@@ -387,6 +409,8 @@ class VocabPracticeWordItem(BaseModel):
     hsk2_level_tag: str | None = None
     strokes: int | None = None
     traditional: str | None = None
+    topic: str | None = None
+    radical: str | None = None
     in_saved: bool = False
 
 

@@ -24,12 +24,14 @@ from app.schemas.skills import (
     SubmitWritingEvaluationResponse,
     VocabPracticeSetResponse,
     VocabularyCatalogResponse,
+    VocabularyCollectionsResponse,
 )
 from app.services.fsrs_service import (
     enroll_vocabulary_batch,
     get_fsrs_deck_overview,
     get_random_vocabulary_practice_set,
     get_vocabulary_catalog,
+    get_vocabulary_collections,
     record_vocabulary_practice_result,
     submit_fsrs_card_review,
 )
@@ -144,6 +146,16 @@ async def submit_fsrs_review_endpoint(
     )
 
 
+@router.get("/vocabulary/collections", response_model=VocabularyCollectionsResponse)
+async def get_vocabulary_collections_endpoint(
+    lang: str = Query(default="zh", pattern="^(en|zh)$"),
+    db: AsyncSession = Depends(get_db),
+    _current_user: User = Depends(get_current_user),
+) -> VocabularyCollectionsResponse:
+    """List thematic topics, curated packs, Pinyin A-Z letters, 23 Pinyin initials, and 20 core Hanzi radicals with live counts."""
+    return await get_vocabulary_collections(db=db, language_code=lang)
+
+
 @router.get("/vocabulary/catalog", response_model=VocabularyCatalogResponse)
 async def get_vocabulary_catalog_endpoint(
     lang: str = Query(default="zh", pattern="^(en|zh)$"),
@@ -151,13 +163,16 @@ async def get_vocabulary_catalog_endpoint(
     level: str = Query(default="ALL"),
     search: str = Query(default=""),
     pack: str = Query(default="ALL"),
+    topic: str = Query(default="ALL"),
+    pinyin_initial: str = Query(default="ALL"),
+    radical: str = Query(default="ALL"),
     only_in_fsrs: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=36, ge=10, le=100),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> VocabularyCatalogResponse:
-    """Browse, search and filter the complete imported HSK 1–9 / HSK 2.0 1–6 & thematic vocabulary bank."""
+    """Browse, search and filter the complete imported HSK 1–9 / HSK 2.0 1–6, topic, Pinyin & radical vocabulary bank."""
     return await get_vocabulary_catalog(
         db=db,
         user_id=current_user.id,
@@ -166,6 +181,9 @@ async def get_vocabulary_catalog_endpoint(
         level=level,
         search=search,
         pack=pack,
+        topic=topic,
+        pinyin_initial=pinyin_initial,
+        radical=radical,
         only_in_fsrs=only_in_fsrs,
         page=page,
         page_size=page_size,
@@ -178,7 +196,7 @@ async def enroll_vocabulary_batch_endpoint(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> EnrollVocabBatchResponse:
-    """Enroll selected words or the next N words of any HSK level straight into the user's FSRS deck."""
+    """Enroll selected words or the next N words of any HSK level, topic, Pinyin initial or radical into the user's FSRS deck."""
     return await enroll_vocabulary_batch(
         db=db, user_id=current_user.id, payload=payload
     )
@@ -189,6 +207,10 @@ async def get_vocab_practice_set_endpoint(
     lang: str = Query(default="zh", pattern="^(en|zh)$"),
     level: str = Query(default="HSK2-1"),
     pack: str = Query(default="ALL"),
+    topic: str = Query(default="ALL"),
+    pinyin_initial: str = Query(default="ALL"),
+    radical: str = Query(default="ALL"),
+    sort_order: str = Query(default="random", pattern="^(random|level_asc|pinyin_asc)$"),
     count: int = Query(default=20, ge=5, le=40),
     mode: str = Query(
         default="mixed", pattern="^(mixed|fill_blank|meaning_mc|hanzi_mc|typing)$"
@@ -196,13 +218,17 @@ async def get_vocab_practice_set_endpoint(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> VocabPracticeSetResponse:
-    """Generate a randomized 20-word Flashcard set + Fill-in-the-Blank / Quiz drills from the 12,407-word bank."""
+    """Generate a 20-word Flashcard set + Fill-in-the-Blank / Quiz drills filtered by HSK level, topic, Pinyin, or radical."""
     return await get_random_vocabulary_practice_set(
         db=db,
         user_id=current_user.id,
         language_code=lang,
         level=level,
         pack=pack,
+        topic=topic,
+        pinyin_initial=pinyin_initial,
+        radical=radical,
+        sort_order=sort_order,
         count=count,
         mode=mode,
     )

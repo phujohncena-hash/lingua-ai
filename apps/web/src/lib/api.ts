@@ -29,6 +29,7 @@ import {
   UserMe,
   VocabPracticeSetResponse,
   VocabularyCatalogResponse,
+  VocabularyCollectionsResponse,
   VoiceModeType,
   VoiceScenarioPreset,
   VoiceSessionDetail,
@@ -395,11 +396,22 @@ export const apiClient = {
     });
   },
 
+  async getVocabularyCollections(
+    lang: LanguageCode
+  ): Promise<VocabularyCollectionsResponse> {
+    return apiFetch<VocabularyCollectionsResponse>(
+      `/skills/vocabulary/collections?lang=${lang}`
+    );
+  },
+
   async getVocabularyCatalog(params: {
     lang: LanguageCode;
     system?: "hsk3" | "hsk2";
     level?: string;
     pack?: string;
+    topic?: string;
+    pinyin_initial?: string;
+    radical?: string;
     search?: string;
     only_in_fsrs?: boolean;
     page?: number;
@@ -410,6 +422,11 @@ export const apiClient = {
     if (params.system) qs.set("system", params.system);
     if (params.level) qs.set("level", params.level);
     if (params.pack && params.pack !== "ALL") qs.set("pack", params.pack);
+    if (params.topic && params.topic !== "ALL") qs.set("topic", params.topic);
+    if (params.pinyin_initial && params.pinyin_initial !== "ALL") {
+      qs.set("pinyin_initial", params.pinyin_initial);
+    }
+    if (params.radical && params.radical !== "ALL") qs.set("radical", params.radical);
     if (params.search) qs.set("search", params.search);
     if (params.only_in_fsrs) qs.set("only_in_fsrs", "true");
     qs.set("page", String(params.page || 1));
@@ -422,6 +439,9 @@ export const apiClient = {
     vocabulary_ids?: string[];
     system?: "hsk3" | "hsk2";
     level?: string;
+    topic?: string;
+    pinyin_initial?: string;
+    radical?: string;
     count?: number;
   }): Promise<EnrollVocabBatchResponse> {
     return apiFetch<EnrollVocabBatchResponse>("/skills/vocabulary/enroll-batch", {
@@ -434,6 +454,10 @@ export const apiClient = {
     lang: LanguageCode;
     level?: string;
     pack?: string;
+    topic?: string;
+    pinyin_initial?: string;
+    radical?: string;
+    sort_order?: "random" | "level_asc" | "pinyin_asc";
     count?: number;
     mode?: "mixed" | "fill_blank" | "meaning_mc" | "hanzi_mc" | "typing";
   }): Promise<VocabPracticeSetResponse> {
@@ -441,6 +465,12 @@ export const apiClient = {
     qs.set("lang", params.lang);
     if (params.level) qs.set("level", params.level);
     if (params.pack && params.pack !== "ALL") qs.set("pack", params.pack);
+    if (params.topic && params.topic !== "ALL") qs.set("topic", params.topic);
+    if (params.pinyin_initial && params.pinyin_initial !== "ALL") {
+      qs.set("pinyin_initial", params.pinyin_initial);
+    }
+    if (params.radical && params.radical !== "ALL") qs.set("radical", params.radical);
+    if (params.sort_order) qs.set("sort_order", params.sort_order);
     qs.set("count", String(params.count ?? 20));
     if (params.mode) qs.set("mode", params.mode);
     return apiFetch<VocabPracticeSetResponse>(

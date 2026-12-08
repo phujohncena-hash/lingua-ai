@@ -6,7 +6,7 @@ import unicodedata
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import String, and_, cast, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -24,11 +24,13 @@ from app.schemas.skills import (
     RecordVocabPracticeResponse,
     SubmitFSRSReviewRequest,
     SubmitFSRSReviewResponse,
+    VocabGroupStat,
     VocabPracticeDrillItem,
     VocabPracticeSetResponse,
     VocabPracticeWordItem,
     VocabularyCatalogItem,
     VocabularyCatalogResponse,
+    VocabularyCollectionsResponse,
 )
 
 # Authentic FSRS v4.5 Default Parameters (w0..w16)
@@ -87,6 +89,346 @@ THEMATIC_PACK_META = [
     ("travel_cuisine", "Du lịch & Ẩm thực"),
     ("measure_words", "Lượng từ cốt lõi (量词)"),
 ]
+
+TOPIC_CATALOG_META: list[tuple[str, str]] = [
+    ("Ăn uống & ẩm thực", "Món ăn, đồ uống, nhà hàng"),
+    ("Con người & quan hệ", "Gia đình, bạn bè, nghề nghiệp"),
+    ("Thời gian & số lượng", "Giờ giấc, ngày tháng, đếm số"),
+    ("Đi lại & địa lý", "Phương tiện, du lịch, đường phố"),
+    ("Nhà cửa & đồ dùng", "Phòng ốc, nội thất, sinh hoạt"),
+    ("Cơ thể & sức khỏe", "Bộ phận cơ thể, bệnh viện, thuốc"),
+    ("Học tập & giáo dục", "Trường học, thi cử, sách vở"),
+    ("Công việc & tổ chức", "Công sở, quản lý, sự nghiệp"),
+    ("Kinh tế & tài chính", "Mua bán, tiền tệ, ngân hàng"),
+    ("Cảm xúc & thái độ", "Tâm trạng, tính cách, đánh giá"),
+    ("Thiên nhiên & môi trường", "Thời tiết, động thực vật, sinh thái"),
+    ("Xã hội & pháp luật", "Cộng đồng, quy định, chính sách"),
+    ("Khoa học & công nghệ", "Kỹ thuật, thiết bị, sáng tạo"),
+    ("Văn hóa & nghệ thuật", "Âm nhạc, điện ảnh, truyền thống"),
+    ("Thông tin & truyền thông", "Tin tức, mạng xã hội, liên lạc"),
+    ("Thể thao & vận động", "Bóng đá, chạy bộ, thi đấu"),
+    ("Nghiên cứu & lập luận", "Học thuật, phân tích, logic"),
+    ("Hành động & tình huống", "Động từ cốt lõi trong đời sống"),
+    ("Diễn đạt & thành ngữ", "Cụm từ, liên từ & biểu đạt mở rộng"),
+]
+
+PINYIN_LETTERS_LIST: list[str] = [
+    "A", "B", "C", "D", "E", "F", "G", "H", "J", "K", "L", "M",
+    "N", "O", "P", "Q", "R", "S", "T", "W", "X", "Y", "Z",
+]
+
+PINYIN_INITIALS_META: list[tuple[str, str]] = [
+    ("b", "Âm môi"),
+    ("p", "Âm môi bật hơi"),
+    ("m", "Âm môi mũi"),
+    ("f", "Âm môi răng"),
+    ("d", "Đầu lưỡi"),
+    ("t", "Đầu lưỡi bật hơi"),
+    ("n", "Đầu lưỡi mũi"),
+    ("l", "Âm biên"),
+    ("g", "Cuống lưỡi"),
+    ("k", "Cuống lưỡi bật hơi"),
+    ("h", "Cuống lưỡi xát"),
+    ("j", "Mặt lưỡi"),
+    ("q", "Mặt lưỡi bật hơi"),
+    ("x", "Mặt lưỡi xát"),
+    ("zh", "Cong lưỡi"),
+    ("ch", "Cong lưỡi bật hơi"),
+    ("sh", "Cong lưỡi xát"),
+    ("r", "Cong lưỡi rung"),
+    ("z", "Đầu lưỡi phẳng"),
+    ("c", "Đầu lưỡi phẳng bật hơi"),
+    ("s", "Đầu lưỡi phẳng xát"),
+    ("y", "Bán nguyên âm y"),
+    ("w", "Bán nguyên âm w"),
+    ("a", "Mở đầu nguyên âm a"),
+    ("e", "Mở đầu nguyên âm e"),
+    ("o", "Mở đầu nguyên âm o"),
+]
+
+RADICAL_CATALOG_META: list[tuple[str, str, str, list[str]]] = [
+    ("扌", "Thủ • Tay", "Hành động bằng tay (打, 找, 拿)", ["扌", "手"]),
+    ("口", "Khẩu • Miệng", "Ăn uống, nói năng, âm thanh (吃, 喝, 叫)", ["口"]),
+    ("氵", "Thủy • Nước", "Chất lỏng, sông biển, rửa (河, 洗, 游)", ["氵", "水"]),
+    ("亻", "Nhân • Người", "Con người, hành vi xã hội (你, 他, 作)", ["亻", "人"]),
+    ("辶", "Sước • Đi lại", "Di chuyển, đường sá (走, 进, 送, 远)", ["辶"]),
+    ("木", "Mộc • Cây gỗ", "Cây cối, đồ gỗ (树, 桌, 椅, 本)", ["木"]),
+    ("讠", "Ngôn • Lời nói", "Ngôn ngữ, giao tiếp (说, 话, 请, 谢)", ["讠", "言"]),
+    ("心", "Tâm • Cảm xúc", "Tình cảm, suy nghĩ (想, 忘, 忙, 情)", ["心", "忄"]),
+    ("宀", "Miên • Mái nhà", "Nhà cửa, gia đình, an toàn (家, 室, 安)", ["宀"]),
+    ("艹", "Thảo • Cây cỏ", "Hoa quả, thực vật, rau (花, 草, 茶, 菜)", ["艹"]),
+    ("日", "Nhật • Mặt trời", "Thời gian, ánh sáng (明, 时, 早, 晴)", ["日"]),
+    ("女", "Nữ • Phụ nữ", "Gia đình, phái nữ, tốt đẹp (妈, 姐, 好)", ["女"]),
+    ("土", "Thổ • Đất đai", "Địa điểm, kiến trúc (地, 城, 场, 坐)", ["土"]),
+    ("目", "Mục • Mắt", "Nhìn ngắm, thị giác (看, 眼, 睡, 睛)", ["目"]),
+    ("纟", "Mịch • Sợi tơ", "Vải vóc, kết nối (红, 绿, 给, 练, 经)", ["纟", "糸"]),
+    ("钅", "Kim • Kim loại", "Tiền tệ, kim loại, dụng cụ (钱, 钟, 银)", ["钅", "金"]),
+    ("火", "Hỏa • Lửa", "Nhiệt độ, nấu nướng (热, 烧, 炒, 点)", ["火", "灬"]),
+    ("月", "Nguyệt / Nhục", "Cơ thể người & thời gian (胖, 脸, 脚, 期)", ["月"]),
+    ("足", "Túc • Bàn chân", "Chạy nhảy, bước đi (跑, 跳, 路, 跟)", ["足"]),
+    ("贝", "Bối • Tiền bạc", "Tài chính, mua bán (买, 卖, 贵, 费)", ["贝"]),
+]
+
+_RADICAL_VARIANTS_MAP: dict[str, list[str]] = {}
+for _r_code, _r_lbl, _r_sub, _r_variants in RADICAL_CATALOG_META:
+    for _rv in _r_variants:
+        _RADICAL_VARIANTS_MAP[_rv] = _r_variants
+_RADICAL_LABEL_MAP: dict[str, str] = {
+    code: f"Bộ {code} ({lbl})" for code, lbl, _sub, _v in RADICAL_CATALOG_META
+}
+_COLLECTIONS_CACHE: dict[tuple[str, int], VocabularyCollectionsResponse] = {}
+
+_VOWEL_PREFIXES: dict[str, list[str]] = {
+    "a": ["a", "ā", "á", "ǎ", "à", "A", "Ā", "Á", "Ǎ", "À"],
+    "e": ["e", "ē", "é", "ě", "è", "E", "Ē", "É", "Ě", "È"],
+    "o": ["o", "ō", "ó", "ǒ", "ò", "O", "Ō", "Ó", "Ǒ", "Ò"],
+}
+
+
+def _extract_pinyin_letter_and_initial(phonetic: str) -> tuple[str, str]:
+    """Extract (uppercase A-Z letter, lowercase exact initial like 'zh'/'z'/'a') from accented Pinyin."""
+    raw = (phonetic or "").strip().lower()
+    if not raw:
+        return "", ""
+    norm = unicodedata.normalize("NFD", raw)
+    ascii_only = "".join(
+        ch for ch in norm if unicodedata.category(ch) != "Mn" and "a" <= ch <= "z"
+    )
+    if not ascii_only:
+        return "", ""
+    letter = ascii_only[0].upper()
+    if ascii_only.startswith(("zh", "ch", "sh")):
+        return letter, ascii_only[:2]
+    return letter, ascii_only[0]
+
+
+def _build_pinyin_condition(pinyin_initial: str):
+    """
+    Build portable SQLAlchemy filter (SQLite + PostgreSQL) for Pinyin letter or exact initial.
+    - Uppercase 1-char ('A'..'Z'): matches all words starting with that A-Z letter (e.g. 'Z' includes z + zh).
+    - Lowercase ('zh','ch','sh','z','c','s','b',...): matches exact Pinyin initial ('z' excludes 'zh').
+    """
+    val = (pinyin_initial or "").strip()
+    if not val or val.upper() == "ALL":
+        return None
+    col = func.ltrim(Vocabulary.phonetic)
+    low = val.lower()
+
+    if low in _VOWEL_PREFIXES:
+        return or_(*[col.like(f"{ch}%") for ch in _VOWEL_PREFIXES[low]])
+
+    if len(val) == 1 and val.isupper():
+        return col.ilike(f"{low}%")
+
+    if low in ("zh", "ch", "sh"):
+        return col.ilike(f"{low}%")
+    if low in ("z", "c", "s"):
+        return and_(col.ilike(f"{low}%"), not_(col.ilike(f"{low}h%")))
+    return col.ilike(f"{low}%")
+
+
+def _build_radical_condition(radical: str):
+    rad = (radical or "").strip()
+    if not rad or rad.upper() == "ALL":
+        return None
+    variants = _RADICAL_VARIANTS_MAP.get(rad, [rad])
+    if len(variants) == 1:
+        return Vocabulary.metadata_json["radical"].as_string() == variants[0]
+    return Vocabulary.metadata_json["radical"].as_string().in_(variants)
+
+
+def _build_topic_condition(topic: str):
+    t = (topic or "").strip()
+    if not t or t.upper() == "ALL":
+        return None
+    return Vocabulary.metadata_json["topic"].as_string() == t
+
+
+def _append_level_condition(conditions: list, level: str, system: str = "hsk3") -> None:
+    if not level or level == "ALL":
+        return
+    if level == "HSK1-2":
+        conditions.append(Vocabulary.hsk2_level_tag.in_(["HSK2-1", "HSK2-2"]))
+    elif level == "HSK3-4":
+        conditions.append(Vocabulary.hsk2_level_tag.in_(["HSK2-3", "HSK2-4"]))
+    elif level == "HSK5-6":
+        conditions.append(Vocabulary.hsk2_level_tag.in_(["HSK2-5", "HSK2-6"]))
+    elif level == "HSK3-L7-L9":
+        conditions.append(Vocabulary.level_tag.in_(["HSK3-L7", "HSK3-L8", "HSK3-L9"]))
+    elif level == "HSK3-L4-L6":
+        conditions.append(Vocabulary.level_tag.in_(["HSK3-L4", "HSK3-L5", "HSK3-L6"]))
+    elif system == "hsk2" or level.startswith("HSK2-"):
+        conditions.append(Vocabulary.hsk2_level_tag == level)
+    elif level == "HSK3-L1":
+        conditions.append(
+            or_(Vocabulary.level_tag == "HSK3-L1", Vocabulary.level_tag == "PINYIN")
+        )
+    else:
+        conditions.append(Vocabulary.level_tag == level)
+
+
+async def get_vocabulary_collections(
+    db: AsyncSession,
+    language_code: str = "zh",
+) -> VocabularyCollectionsResponse:
+    """Return structured counts for Topics, Curated Packs, Pinyin A–Z, 23 Pinyin Initials & 20 Core Radicals."""
+    if language_code == "zh":
+        from app.seeds.import_hsk_vocab import import_complete_hsk_vocabulary
+
+        await import_complete_hsk_vocabulary(db)
+
+    total_words = (
+        await db.execute(
+            select(func.count(Vocabulary.id)).where(
+                Vocabulary.language_code == language_code
+            )
+        )
+    ).scalar_one()
+
+    cache_key = (language_code, total_words)
+    if cache_key in _COLLECTIONS_CACHE:
+        return _COLLECTIONS_CACHE[cache_key]
+
+    if language_code != "zh":
+        resp = VocabularyCollectionsResponse(
+            language_code="en",
+            total_words=total_words,
+        )
+        _COLLECTIONS_CACHE[cache_key] = resp
+        return resp
+
+    rows = (
+        await db.execute(
+            select(
+                Vocabulary.phonetic,
+                Vocabulary.hsk2_level_tag,
+                Vocabulary.metadata_json,
+            ).where(Vocabulary.language_code == "zh")
+        )
+    ).all()
+
+    topic_tot: dict[str, int] = {}
+    topic_h12: dict[str, int] = {}
+    pack_tot: dict[str, int] = {}
+    pack_h12: dict[str, int] = {}
+    letter_tot: dict[str, int] = {}
+    letter_h12: dict[str, int] = {}
+    init_tot: dict[str, int] = {}
+    init_h12: dict[str, int] = {}
+    rad_tot: dict[str, int] = {}
+    rad_h12: dict[str, int] = {}
+
+    # Build reverse lookup from radical variant -> canonical radical code
+    rad_to_canonical: dict[str, str] = {}
+    for code, _lbl, _sub, variants in RADICAL_CATALOG_META:
+        for v in variants:
+            rad_to_canonical[v] = code
+
+    for phonetic, h2_tag, meta in rows:
+        is_h12 = h2_tag in ("HSK2-1", "HSK2-2")
+        m = meta or {}
+
+        t = m.get("topic")
+        if isinstance(t, str) and t:
+            topic_tot[t] = topic_tot.get(t, 0) + 1
+            if is_h12:
+                topic_h12[t] = topic_h12.get(t, 0) + 1
+
+        p = m.get("pack")
+        if isinstance(p, str) and p:
+            pack_tot[p] = pack_tot.get(p, 0) + 1
+            if is_h12:
+                pack_h12[p] = pack_h12.get(p, 0) + 1
+
+        letter, initial = _extract_pinyin_letter_and_initial(phonetic or "")
+        if letter:
+            letter_tot[letter] = letter_tot.get(letter, 0) + 1
+            if is_h12:
+                letter_h12[letter] = letter_h12.get(letter, 0) + 1
+        if initial:
+            init_tot[initial] = init_tot.get(initial, 0) + 1
+            if is_h12:
+                init_h12[initial] = init_h12.get(initial, 0) + 1
+
+        r = m.get("radical")
+        if isinstance(r, str) and r in rad_to_canonical:
+            canon = rad_to_canonical[r]
+            rad_tot[canon] = rad_tot.get(canon, 0) + 1
+            if is_h12:
+                rad_h12[canon] = rad_h12.get(canon, 0) + 1
+
+    topics = [
+        VocabGroupStat(
+            code=name,
+            label_vi=name,
+            sub_label=desc,
+            group_type="topic",
+            total_words=topic_tot.get(name, 0),
+            hsk1_2_words=topic_h12.get(name, 0),
+        )
+        for name, desc in TOPIC_CATALOG_META
+        if topic_tot.get(name, 0) > 0
+    ]
+    packs = [
+        VocabGroupStat(
+            code=code,
+            label_vi=lbl,
+            sub_label="Bộ tuyển chọn chuyên đề",
+            group_type="pack",
+            total_words=pack_tot.get(code, 0),
+            hsk1_2_words=pack_h12.get(code, 0),
+        )
+        for code, lbl in THEMATIC_PACK_META
+        if pack_tot.get(code, 0) > 0
+    ]
+    pinyin_letters = [
+        VocabGroupStat(
+            code=ltr,
+            label_vi=ltr,
+            sub_label=f"Từ bắt đầu bằng chữ {ltr}",
+            group_type="pinyin_letter",
+            total_words=letter_tot.get(ltr, 0),
+            hsk1_2_words=letter_h12.get(ltr, 0),
+        )
+        for ltr in PINYIN_LETTERS_LIST
+        if letter_tot.get(ltr, 0) > 0
+    ]
+    pinyin_initials = [
+        VocabGroupStat(
+            code=ini,
+            label_vi=ini,
+            sub_label=grp,
+            group_type="pinyin_initial",
+            total_words=init_tot.get(ini, 0),
+            hsk1_2_words=init_h12.get(ini, 0),
+        )
+        for ini, grp in PINYIN_INITIALS_META
+        if init_tot.get(ini, 0) > 0
+    ]
+    radicals = [
+        VocabGroupStat(
+            code=code,
+            label_vi=lbl,
+            sub_label=sub,
+            group_type="radical",
+            total_words=rad_tot.get(code, 0),
+            hsk1_2_words=rad_h12.get(code, 0),
+        )
+        for code, lbl, sub, _variants in RADICAL_CATALOG_META
+        if rad_tot.get(code, 0) > 0
+    ]
+
+    resp = VocabularyCollectionsResponse(
+        language_code="zh",
+        total_words=total_words,
+        topics=topics,
+        packs=packs,
+        pinyin_letters=pinyin_letters,
+        pinyin_initials=pinyin_initials,
+        radicals=radicals,
+    )
+    _COLLECTIONS_CACHE[cache_key] = resp
+    return resp
 
 
 def _clamp(val: float, low: float, high: float) -> float:
@@ -336,6 +678,9 @@ async def get_vocabulary_catalog(
     level: str = "ALL",
     search: str = "",
     pack: str = "ALL",
+    topic: str = "ALL",
+    pinyin_initial: str = "ALL",
+    radical: str = "ALL",
     only_in_fsrs: bool = False,
     page: int = 1,
     page_size: int = 36,
@@ -467,20 +812,23 @@ async def get_vocabulary_catalog(
         ]
 
     conditions = [Vocabulary.language_code == language_code]
-    if pack and pack != "ALL" and language_code == "zh":
-        conditions.append(
-            cast(Vocabulary.metadata_json, String).ilike(f'%"pack"%"{pack}"%')
-        )
+    if language_code == "zh":
+        if pack and pack != "ALL":
+            conditions.append(
+                cast(Vocabulary.metadata_json, String).ilike(f'%"pack"%"{pack}"%')
+            )
+        topic_cond = _build_topic_condition(topic)
+        if topic_cond is not None:
+            conditions.append(topic_cond)
+        py_cond = _build_pinyin_condition(pinyin_initial)
+        if py_cond is not None:
+            conditions.append(py_cond)
+        rad_cond = _build_radical_condition(radical)
+        if rad_cond is not None:
+            conditions.append(rad_cond)
+
     if level and level != "ALL":
-        if system == "hsk2" or level.startswith("HSK2-"):
-            conditions.append(Vocabulary.hsk2_level_tag == level)
-        else:
-            if level == "HSK3-L1":
-                conditions.append(
-                    or_(Vocabulary.level_tag == "HSK3-L1", Vocabulary.level_tag == "PINYIN")
-                )
-            else:
-                conditions.append(Vocabulary.level_tag == level)
+        _append_level_condition(conditions, level, system=system)
     elif system == "hsk2" and language_code == "zh":
         conditions.append(Vocabulary.hsk2_level_tag.is_not(None))
 
@@ -524,11 +872,17 @@ async def get_vocabulary_catalog(
     safe_page = max(1, min(page, total_pages))
     offset = (safe_page - 1) * page_size
 
+    order_clauses = (
+        [func.lower(Vocabulary.phonetic).asc(), Vocabulary.level_tag.asc()]
+        if (pinyin_initial and pinyin_initial != "ALL")
+        else [Vocabulary.level_tag.asc(), func.lower(Vocabulary.phonetic).asc(), Vocabulary.term.asc()]
+    )
+
     rows = (
         await db.execute(
             select(Vocabulary)
             .where(*conditions)
-            .order_by(Vocabulary.level_tag.asc(), Vocabulary.term.asc())
+            .order_by(*order_clauses)
             .offset(offset)
             .limit(page_size)
         )
@@ -609,6 +963,19 @@ async def enroll_vocabulary_batch(
                 candidate_ids.append(vid)
     else:
         conditions = [Vocabulary.language_code == payload.language_code]
+        if payload.language_code == "zh":
+            if payload.topic and payload.topic != "ALL":
+                tc = _build_topic_condition(payload.topic)
+                if tc is not None:
+                    conditions.append(tc)
+            if payload.pinyin_initial and payload.pinyin_initial != "ALL":
+                pc = _build_pinyin_condition(payload.pinyin_initial)
+                if pc is not None:
+                    conditions.append(pc)
+            if payload.radical and payload.radical != "ALL":
+                rc = _build_radical_condition(payload.radical)
+                if rc is not None:
+                    conditions.append(rc)
         if payload.level and payload.level != "ALL":
             if payload.level.startswith("PACK:"):
                 pack_name = payload.level.split(":", 1)[1]
@@ -617,14 +984,8 @@ async def enroll_vocabulary_batch(
                         f'%"pack"%"{pack_name}"%'
                     )
                 )
-            elif payload.system == "hsk2" or payload.level.startswith("HSK2-"):
-                conditions.append(Vocabulary.hsk2_level_tag == payload.level)
-            elif payload.level == "HSK3-L1":
-                conditions.append(
-                    or_(Vocabulary.level_tag == "HSK3-L1", Vocabulary.level_tag == "PINYIN")
-                )
             else:
-                conditions.append(Vocabulary.level_tag == payload.level)
+                _append_level_condition(conditions, payload.level, system=payload.system)
         if existing_ids:
             conditions.append(Vocabulary.id.not_in(list(existing_ids)))
 
@@ -840,12 +1201,16 @@ async def get_random_vocabulary_practice_set(
     language_code: str = "zh",
     level: str = "HSK2-1",
     pack: str = "ALL",
+    topic: str = "ALL",
+    pinyin_initial: str = "ALL",
+    radical: str = "ALL",
+    sort_order: str = "random",
     count: int = 20,
     mode: str = "mixed",
 ) -> VocabPracticeSetResponse:
     """
-    Build a fresh random 20-word Flashcard set + interactive Fill-in-the-Blank /
-    Multiple-Choice / Typing exercise set directly from the 12,407-word bank.
+    Build a 20-word Flashcard set + interactive Fill-in-the-Blank / Multiple-Choice / Typing
+    exercise set filtered by HSK level, Thematic Topic, Pinyin A-Z / Initial, or Hanzi Radical.
     """
     if language_code == "zh":
         from app.seeds.import_hsk_vocab import import_complete_hsk_vocabulary
@@ -868,48 +1233,82 @@ async def get_random_vocabulary_practice_set(
     )
 
     conditions = [Vocabulary.language_code == language_code]
-    level_label = _PRACTICE_LEVEL_LABELS.get(level, level)
+    label_parts: list[str] = []
 
-    if language_code == "zh" and pack and pack != "ALL":
-        pack_map = dict(THEMATIC_PACK_META)
-        level_label = pack_map.get(pack, pack)
-        conditions.append(
-            cast(Vocabulary.metadata_json, String).ilike(f'%"pack"%"{pack}"%')
-        )
-    elif level == "SAVED":
+    if language_code == "zh":
+        if pack and pack != "ALL":
+            pack_map = dict(THEMATIC_PACK_META)
+            label_parts.append(pack_map.get(pack, pack))
+            conditions.append(
+                cast(Vocabulary.metadata_json, String).ilike(f'%"pack"%"{pack}"%')
+            )
+        if topic and topic != "ALL":
+            tc = _build_topic_condition(topic)
+            if tc is not None:
+                conditions.append(tc)
+                label_parts.append(f"Chủ đề: {topic}")
+        if pinyin_initial and pinyin_initial != "ALL":
+            pc = _build_pinyin_condition(pinyin_initial)
+            if pc is not None:
+                conditions.append(pc)
+                if len(pinyin_initial) == 1 and pinyin_initial.isupper():
+                    label_parts.append(f"Pinyin chữ {pinyin_initial}")
+                else:
+                    label_parts.append(f"Thanh mẫu {pinyin_initial}-")
+        if radical and radical != "ALL":
+            rc = _build_radical_condition(radical)
+            if rc is not None:
+                conditions.append(rc)
+                label_parts.append(_RADICAL_LABEL_MAP.get(radical, f"Bộ thủ {radical}"))
+
+    if level == "SAVED":
         if saved_ids:
             conditions.append(Vocabulary.id.in_(list(saved_ids)))
+            label_parts.append("Sổ từ đã lưu")
         else:
-            level_label = "HSK 1 (Cơ bản)" if language_code == "zh" else "Tiếng Anh cốt lõi"
+            label_parts.append("HSK 1 (Cơ bản)" if language_code == "zh" else "Tiếng Anh cốt lõi")
             if language_code == "zh":
                 conditions.append(Vocabulary.hsk2_level_tag == "HSK2-1")
     elif language_code == "zh" and level and level != "ALL":
-        if level == "HSK3-L7-L9":
-            conditions.append(Vocabulary.level_tag.in_(["HSK3-L7", "HSK3-L8", "HSK3-L9"]))
-        elif level == "HSK3-L4-L6":
-            conditions.append(Vocabulary.level_tag.in_(["HSK3-L4", "HSK3-L5", "HSK3-L6"]))
-        elif level.startswith("HSK2-"):
-            conditions.append(Vocabulary.hsk2_level_tag == level)
-        elif level == "HSK3-L1":
-            conditions.append(
-                or_(Vocabulary.level_tag == "HSK3-L1", Vocabulary.level_tag == "PINYIN")
-            )
-        else:
-            conditions.append(Vocabulary.level_tag == level)
+        _append_level_condition(conditions, level)
+        lvl_map = {
+            **_PRACTICE_LEVEL_LABELS,
+            "HSK1-2": "HSK 1–2",
+            "HSK3-4": "HSK 3–4",
+            "HSK5-6": "HSK 5–6",
+        }
+        label_parts.append(lvl_map.get(level, level))
     elif language_code == "en":
-        level_label = "Tiếng Anh thực chiến (CEFR / IELTS / TOEIC)"
+        label_parts.append("Tiếng Anh thực chiến (CEFR / IELTS / TOEIC)")
+
+    level_label = " • ".join(label_parts) if label_parts else _PRACTICE_LEVEL_LABELS.get(level, "Tất cả từ vựng")
 
     total_pool_size = (
         await db.execute(select(func.count(Vocabulary.id)).where(*conditions))
     ).scalar_one()
 
-    # Fetch a randomized candidate pool (up to 240 rows) directly from DB
+    # Fetch candidate pool respecting requested ordering (random, level_asc easy->hard, or pinyin_asc A->Z)
+    if sort_order == "level_asc":
+        order_expr = [
+            Vocabulary.level_tag.asc(),
+            func.lower(Vocabulary.phonetic).asc(),
+            Vocabulary.term.asc(),
+        ]
+    elif sort_order == "pinyin_asc":
+        order_expr = [
+            func.lower(Vocabulary.phonetic).asc(),
+            Vocabulary.level_tag.asc(),
+            Vocabulary.term.asc(),
+        ]
+    else:
+        order_expr = [func.random()]
+
     candidate_rows = list(
         (
             await db.execute(
                 select(Vocabulary)
                 .where(*conditions)
-                .order_by(func.random())
+                .order_by(*order_expr)
                 .limit(240)
             )
         )
@@ -917,7 +1316,7 @@ async def get_random_vocabulary_practice_set(
         .all()
     )
 
-    # Deduplicate by term & prioritize entries with real example sentences containing term
+    # Deduplicate by term
     seen_terms: set[str] = set()
     unique_candidates: list[Vocabulary] = []
     for row in candidate_rows:
@@ -927,16 +1326,20 @@ async def get_random_vocabulary_practice_set(
         seen_terms.add(t)
         unique_candidates.append(row)
 
-    with_exact_ex = [
-        v for v in unique_candidates if v.example_target and v.term in v.example_target
-    ]
-    without_exact_ex = [
-        v for v in unique_candidates if not (v.example_target and v.term in v.example_target)
-    ]
-    random.shuffle(with_exact_ex)
-    random.shuffle(without_exact_ex)
-    ordered_pool = with_exact_ex + without_exact_ex
-    selected = ordered_pool[: min(count, len(ordered_pool))]
+    if sort_order in ("level_asc", "pinyin_asc"):
+        # Preserve sequential ordering so learners progress systematically from easy -> hard or A -> Z
+        selected = unique_candidates[: min(count, len(unique_candidates))]
+    else:
+        with_exact_ex = [
+            v for v in unique_candidates if v.example_target and v.term in v.example_target
+        ]
+        without_exact_ex = [
+            v for v in unique_candidates if not (v.example_target and v.term in v.example_target)
+        ]
+        random.shuffle(with_exact_ex)
+        random.shuffle(without_exact_ex)
+        ordered_pool = with_exact_ex + without_exact_ex
+        selected = ordered_pool[: min(count, len(ordered_pool))]
 
     # Ensure rich distractor pool (at least 30 other words)
     distractor_pool = list(unique_candidates)
@@ -980,6 +1383,8 @@ async def get_random_vocabulary_practice_set(
                 hsk2_level_tag=v.hsk2_level_tag,
                 strokes=strokes_val,
                 traditional=trad_val,
+                topic=str(meta.get("topic")) if isinstance(meta.get("topic"), str) else None,
+                radical=str(meta.get("radical")) if isinstance(meta.get("radical"), str) else None,
                 in_saved=v.id in saved_ids,
             )
         )

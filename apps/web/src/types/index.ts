@@ -899,6 +899,25 @@ export interface HSKLevelStat {
   mastered_count: number;
 }
 
+export interface VocabGroupStat {
+  code: string;
+  label_vi: string;
+  sub_label: string;
+  group_type: "topic" | "pack" | "pinyin_letter" | "pinyin_initial" | "radical";
+  total_words: number;
+  hsk1_2_words: number;
+}
+
+export interface VocabularyCollectionsResponse {
+  language_code: LanguageCode;
+  total_words: number;
+  topics: VocabGroupStat[];
+  packs: VocabGroupStat[];
+  pinyin_letters: VocabGroupStat[];
+  pinyin_initials: VocabGroupStat[];
+  radicals: VocabGroupStat[];
+}
+
 export interface VocabularyCatalogItem {
   vocabulary_id: string;
   language_code: LanguageCode;
@@ -959,6 +978,8 @@ export interface VocabPracticeWordItem {
   hsk2_level_tag?: string | null;
   strokes?: number | null;
   traditional?: string | null;
+  topic?: string | null;
+  radical?: string | null;
   in_saved: boolean;
 }
 

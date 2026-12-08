@@ -10,13 +10,17 @@ import {
   ClipboardCheck,
   Eye,
   EyeOff,
+  FolderTree,
+  Grid3X3,
   HelpCircle,
   Keyboard,
   Layers,
+  ListFilter,
   Plus,
   RotateCcw,
   Search,
   Shuffle,
+  Type,
   Volume2,
   XCircle,
 } from "lucide-react";
@@ -28,12 +32,16 @@ import {
   VocabPracticeWordItem,
   VocabularyCatalogItem,
   VocabularyCatalogResponse,
+  VocabularyCollectionsResponse,
 } from "@/types";
 import { speakNativeAudio } from "@/lib/utils";
 import { IpaBadge } from "@/components/IpaBadge";
 
 type MainTab = "flashcard" | "quiz" | "dictionary";
 type QuizSubMode = "mixed" | "fill_blank" | "meaning_mc" | "typing" | "match";
+type BrowseMode = "topic" | "pinyin" | "radical" | "hsk";
+type PinyinSubMode = "letter" | "initial";
+type SortOrderMode = "random" | "level_asc" | "pinyin_asc";
 
 interface LevelPreset {
   id: string;
@@ -50,13 +58,26 @@ const ZH_LEVEL_PRESETS: LevelPreset[] = [
   { id: "HSK2-5", label: "HSK 5", level: "HSK2-5", pack: "ALL" },
   { id: "HSK2-6", label: "HSK 6", level: "HSK2-6", pack: "ALL" },
   { id: "HSK3-L7-L9", label: "HSK 7–9", level: "HSK3-L7-L9", pack: "ALL" },
-  { id: "PACK:chengyu", label: "Thành ngữ", level: "ALL", pack: "chengyu" },
-  { id: "PACK:daily_spoken", label: "Khẩu ngữ", level: "ALL", pack: "daily_spoken" },
-  { id: "PACK:bct_business", label: "Thương mại", level: "ALL", pack: "bct_business" },
-  { id: "PACK:travel_cuisine", label: "Du lịch", level: "ALL", pack: "travel_cuisine" },
-  { id: "PACK:measure_words", label: "Lượng từ", level: "ALL", pack: "measure_words" },
   { id: "SAVED", label: "Sổ đã lưu", level: "SAVED", pack: "ALL" },
   { id: "ALL", label: "Ngẫu nhiên tất cả", level: "ALL", pack: "ALL" },
+];
+
+const HSK_SUB_FILTERS: Array<{ id: string; label: string }> = [
+  { id: "ALL", label: "Tất cả HSK" },
+  { id: "HSK1-2", label: "HSK 1–2 (Cơ bản)" },
+  { id: "HSK3-4", label: "HSK 3–4 (Trung cấp)" },
+  { id: "HSK5-6", label: "HSK 5–6 (Cao cấp)" },
+  { id: "HSK3-L7-L9", label: "HSK 7–9" },
+];
+
+const PINYIN_INITIAL_GROUPS: Array<{ title: string; codes: string[] }> = [
+  { title: "Âm môi", codes: ["b", "p", "m", "f"] },
+  { title: "Đầu lưỡi", codes: ["d", "t", "n", "l"] },
+  { title: "Cuống lưỡi", codes: ["g", "k", "h"] },
+  { title: "Mặt lưỡi", codes: ["j", "q", "x"] },
+  { title: "Cong lưỡi", codes: ["zh", "ch", "sh", "r"] },
+  { title: "Đầu lưỡi phẳng", codes: ["z", "c", "s"] },
+  { title: "Bán nguyên âm & Nguyên âm", codes: ["y", "w", "a", "e", "o"] },
 ];
 
 function normalizeAnswer(input: string): string {
@@ -80,8 +101,21 @@ export default function VocabularyStudioPage() {
 
   // Main clean 3-tab structure
   const [activeTab, setActiveTab] = useState<MainTab>("flashcard");
+  const [browseMode, setBrowseMode] = useState<BrowseMode>("topic");
   const [selectedPresetId, setSelectedPresetId] = useState<string>("HSK2-1");
+  const [selectedTopic, setSelectedTopic] = useState<string>("Ăn uống & ẩm thực");
+  const [selectedPack, setSelectedPack] = useState<string>("ALL");
+  const [pinyinSubMode, setPinyinSubMode] = useState<PinyinSubMode>("letter");
+  const [selectedPinyinLetter, setSelectedPinyinLetter] = useState<string>("A");
+  const [selectedPinyinInitial, setSelectedPinyinInitial] = useState<string>("zh");
+  const [selectedRadical, setSelectedRadical] = useState<string>("氵");
+  const [subHskFilter, setSubHskFilter] = useState<string>("ALL");
+  const [sortOrder, setSortOrder] = useState<SortOrderMode>("level_asc");
   const [quizSubMode, setQuizSubMode] = useState<QuizSubMode>("mixed");
+
+  // Topic / Pinyin A-Z / Initials / Radicals live metadata
+  const [collections, setCollections] = useState<VocabularyCollectionsResponse | null>(null);
+  const [enrollingBatch, setEnrollingBatch] = useState<boolean>(false);
 
   // Shared 20-word random practice set (powers BOTH Flashcard & Fill-in-Blank Quiz!)
   const [practiceSet, setPracticeSet] = useState<VocabPracticeSetResponse | null>(null);
@@ -135,24 +169,110 @@ export default function VocabularyStudioPage() {
     [selectedPresetId]
   );
 
-  // Read optional URL params (?tab=quiz&level=HSK2-2)
+  // Unified active filter query powering Flashcard, Quiz/Match, Dictionary & Batch Save
+  const activeQuery = useMemo(() => {
+    if (activeLanguage !== "zh") {
+      return {
+        level: "ALL",
+        pack: "ALL",
+        topic: "ALL",
+        pinyin_initial: "ALL",
+        radical: "ALL",
+        sort_order: sortOrder,
+      };
+    }
+    if (browseMode === "topic") {
+      return {
+        level: subHskFilter,
+        pack: selectedPack,
+        topic: selectedPack === "ALL" ? selectedTopic : "ALL",
+        pinyin_initial: "ALL",
+        radical: "ALL",
+        sort_order: sortOrder,
+      };
+    }
+    if (browseMode === "pinyin") {
+      return {
+        level: subHskFilter,
+        pack: "ALL",
+        topic: "ALL",
+        pinyin_initial: pinyinSubMode === "letter" ? selectedPinyinLetter : selectedPinyinInitial,
+        radical: "ALL",
+        sort_order: sortOrder,
+      };
+    }
+    if (browseMode === "radical") {
+      return {
+        level: subHskFilter,
+        pack: "ALL",
+        topic: "ALL",
+        pinyin_initial: "ALL",
+        radical: selectedRadical,
+        sort_order: sortOrder,
+      };
+    }
+    return {
+      level: activePreset.level,
+      pack: activePreset.pack,
+      topic: "ALL",
+      pinyin_initial: "ALL",
+      radical: "ALL",
+      sort_order: sortOrder,
+    };
+  }, [
+    activeLanguage,
+    activePreset.level,
+    activePreset.pack,
+    browseMode,
+    pinyinSubMode,
+    selectedPack,
+    selectedPinyinInitial,
+    selectedPinyinLetter,
+    selectedRadical,
+    selectedTopic,
+    sortOrder,
+    subHskFilter,
+  ]);
+
+  // Read optional URL params (?tab=quiz&level=HSK2-2&browse=pinyin)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
     const qTab = sp.get("tab") || sp.get("mode");
     const qLvl = sp.get("level");
+    const qBrowse = sp.get("browse");
     if (qTab === "quiz" || qTab === "flashcard" || qTab === "dictionary") {
       setActiveTab(qTab);
     } else if (qTab === "catalog") {
       setActiveTab("dictionary");
     }
+    if (
+      qBrowse === "topic" ||
+      qBrowse === "pinyin" ||
+      qBrowse === "radical" ||
+      qBrowse === "hsk"
+    ) {
+      setBrowseMode(qBrowse);
+    }
     if (qLvl) {
       const matched = ZH_LEVEL_PRESETS.find(
         (p) => p.id === qLvl || p.level === qLvl
       );
-      if (matched) setSelectedPresetId(matched.id);
+      if (matched) {
+        setSelectedPresetId(matched.id);
+        if (!qBrowse) setBrowseMode("hsk");
+      }
     }
   }, []);
+
+  // Load Topic / Pinyin A-Z / Initial / Radical metadata counts once for ZH
+  useEffect(() => {
+    if (isLoadingAuth || activeLanguage !== "zh") return;
+    apiClient
+      .getVocabularyCollections("zh")
+      .then((res) => setCollections(res))
+      .catch(() => {});
+  }, [activeLanguage, isLoadingAuth]);
 
   const resetFlashState = (words: VocabPracticeWordItem[]) => {
     setFlashQueue(words);
@@ -178,7 +298,7 @@ export default function VocabularyStudioPage() {
   };
 
   const loadRandomPracticeSet = useCallback(
-    async (modeOverride?: QuizSubMode) => {
+    async (modeOverride?: QuizSubMode, sortOverride?: SortOrderMode) => {
       if (isLoadingAuth) return;
       const effectiveMode = modeOverride ?? quizSubMode;
       const apiMode = effectiveMode === "match" ? "mixed" : effectiveMode;
@@ -187,8 +307,12 @@ export default function VocabularyStudioPage() {
       try {
         const res = await apiClient.getVocabPracticeSet({
           lang: activeLanguage,
-          level: activeLanguage === "zh" ? activePreset.level : "ALL",
-          pack: activeLanguage === "zh" ? activePreset.pack : "ALL",
+          level: activeQuery.level,
+          pack: activeQuery.pack,
+          topic: activeQuery.topic,
+          pinyin_initial: activeQuery.pinyin_initial,
+          radical: activeQuery.radical,
+          sort_order: sortOverride ?? activeQuery.sort_order,
           count: 20,
           mode: apiMode,
         });
@@ -202,34 +326,33 @@ export default function VocabularyStudioPage() {
         setLoadingPractice(false);
       }
     },
-    [activeLanguage, activePreset.level, activePreset.pack, isLoadingAuth, quizSubMode]
+    [activeLanguage, activeQuery, isLoadingAuth, quizSubMode]
   );
 
-  // Load 20 random words whenever language or preset changes
+  // Reload 20 words whenever active language or filter scope changes
   useEffect(() => {
     if (isLoadingAuth) return;
     void loadRandomPracticeSet();
-  }, [activeLanguage, selectedPresetId, isLoadingAuth]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeLanguage, activeQuery, isLoadingAuth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load dictionary catalog only when Tab 3 is active
   const loadDictionary = useCallback(async () => {
     if (isLoadingAuth || activeTab !== "dictionary") return;
     setLoadingCatalog(true);
     try {
-      const isHsk2 = activePreset.level.startsWith("HSK2-");
+      const isHsk2 = activeQuery.level.startsWith("HSK2-");
       const dictLevel =
-        activePreset.level === "SAVED" || activePreset.level === "HSK3-L7-L9"
-          ? activePreset.level === "HSK3-L7-L9"
-            ? "HSK3-L7"
-            : "ALL"
-          : activePreset.level;
+        activeQuery.level === "SAVED" ? "ALL" : activeQuery.level;
       const res = await apiClient.getVocabularyCatalog({
         lang: activeLanguage,
         system: isHsk2 ? "hsk2" : "hsk3",
         level: activeLanguage === "zh" ? dictLevel : "ALL",
-        pack: activeLanguage === "zh" ? activePreset.pack : "ALL",
+        pack: activeLanguage === "zh" ? activeQuery.pack : "ALL",
+        topic: activeLanguage === "zh" ? activeQuery.topic : "ALL",
+        pinyin_initial: activeLanguage === "zh" ? activeQuery.pinyin_initial : "ALL",
+        radical: activeLanguage === "zh" ? activeQuery.radical : "ALL",
         search: searchApplied,
-        only_in_fsrs: onlySaved || activePreset.level === "SAVED",
+        only_in_fsrs: onlySaved || activeQuery.level === "SAVED",
         page: dictPage,
         page_size: 24,
       });
@@ -239,8 +362,7 @@ export default function VocabularyStudioPage() {
     }
   }, [
     activeLanguage,
-    activePreset.level,
-    activePreset.pack,
+    activeQuery,
     activeTab,
     dictPage,
     isLoadingAuth,
@@ -447,6 +569,45 @@ export default function VocabularyStudioPage() {
     }
   };
 
+  // Batch-enroll 20 words from the currently selected Topic / Pinyin / Radical / HSK group
+  const handleBatchEnrollCurrentScope = async () => {
+    setEnrollingBatch(true);
+    try {
+      const batchLevel =
+        activeQuery.pack !== "ALL"
+          ? `PACK:${activeQuery.pack}`
+          : activeQuery.level === "SAVED"
+          ? "ALL"
+          : activeQuery.level;
+      const res = await apiClient.enrollVocabularyBatch({
+        language_code: activeLanguage,
+        system: batchLevel.startsWith("HSK2-") ? "hsk2" : "hsk3",
+        level: batchLevel,
+        topic: activeQuery.topic !== "ALL" ? activeQuery.topic : undefined,
+        pinyin_initial:
+          activeQuery.pinyin_initial !== "ALL" ? activeQuery.pinyin_initial : undefined,
+        radical: activeQuery.radical !== "ALL" ? activeQuery.radical : undefined,
+        count: 20,
+      });
+      setToastMessage(res.status_message_vi);
+      await loadDictionary();
+    } finally {
+      setEnrollingBatch(false);
+    }
+  };
+
+  const pinyinInitialMap = useMemo(() => {
+    const map = new Map<string, { total_words: number; hsk1_2_words: number; sub_label: string }>();
+    for (const item of collections?.pinyin_initials || []) {
+      map.set(item.code, {
+        total_words: item.total_words,
+        hsk1_2_words: item.hsk1_2_words,
+        sub_label: item.sub_label,
+      });
+    }
+    return map;
+  }, [collections]);
+
   return (
     <div className="max-w-5xl mx-auto space-y-5 pb-12">
       {/* 1. CLEAN HEADER + 3 BIG FRIENDLY TABS */}
@@ -460,7 +621,7 @@ export default function VocabularyStudioPage() {
             </h1>
             <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
               {activeLanguage === "zh"
-                ? "Học 20 thẻ Flashcard ngẫu nhiên rồi làm ngay bài tập điền từ vào câu, chọn nghĩa, nghe gõ từ & ghép cặp."
+                ? "Học từ vựng theo Chủ đề đời sống, Bảng chữ cái & Thanh mẫu Pinyin A–Z, Bộ thủ chữ Hán hoặc cấp độ HSK — luyện ngay bằng Flashcard & Bài tập."
                 : "Học 20 thẻ Flashcard ngẫu nhiên và làm bài tập điền từ vào câu."}
             </p>
           </div>
@@ -468,11 +629,11 @@ export default function VocabularyStudioPage() {
           <button
             type="button"
             disabled={loadingPractice}
-            onClick={() => void loadRandomPracticeSet()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-white transition"
+            onClick={() => void loadRandomPracticeSet(undefined, "random")}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-white transition"
           >
             <Shuffle className="w-3.5 h-3.5" />
-            <span>{loadingPractice ? "Đang trộn..." : "Đổi 20 từ ngẫu nhiên mới"}</span>
+            <span>{loadingPractice ? "Đang trộn..." : "Trộn 20 từ ngẫu nhiên mới"}</span>
           </button>
         </div>
 
@@ -518,32 +679,382 @@ export default function VocabularyStudioPage() {
           </button>
         </div>
 
-        {/* Simple 1-Row Level / Topic Picker (ZH) */}
+        {/* 4-WAY CHINESE VOCABULARY LEARNING PICKER (Topic / Pinyin A-Z / Radical / HSK) */}
         {activeLanguage === "zh" && (
-          <div className="pt-2 border-t border-stone-200/80 dark:border-slate-800 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold text-stone-500 dark:text-slate-400 mr-1">
-              Chọn cấp / chủ đề:
-            </span>
-            {ZH_LEVEL_PRESETS.map((preset) => {
-              const active = selectedPresetId === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedPresetId(preset.id);
-                    setDictPage(1);
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
-                    active
-                      ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-300 font-bold"
-                      : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-stone-300"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
+          <div className="pt-3 border-t border-stone-200/80 dark:border-slate-800 space-y-3">
+            {/* Mode Switcher + Secondary HSK Filter & Sort Order */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "topic", label: "Theo Chủ đề", icon: FolderTree },
+                    { id: "pinyin", label: "Theo Pinyin A–Z", icon: Type },
+                    { id: "radical", label: "Theo Bộ thủ", icon: Grid3X3 },
+                    { id: "hsk", label: "Theo Cấp HSK", icon: ListFilter },
+                  ] as const
+                ).map((m) => {
+                  const Icon = m.icon;
+                  const active = browseMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setBrowseMode(m.id);
+                        setDictPage(1);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold transition ${
+                        active
+                          ? "bg-slate-900 dark:bg-teal-600 text-white border-slate-900 dark:border-teal-600"
+                          : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Sort Order Toggle */}
+              <div className="flex items-center gap-1 text-[11px]">
+                <span className="text-stone-500 dark:text-slate-400 font-semibold mr-0.5">
+                  Thứ tự:
+                </span>
+                {(
+                  [
+                    { id: "level_asc", label: "Dễ → Khó" },
+                    { id: "pinyin_asc", label: "Pinyin A–Z" },
+                    { id: "random", label: "Ngẫu nhiên" },
+                  ] as const
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSortOrder(s.id)}
+                    className={`rounded-md px-2 py-1 font-semibold border transition ${
+                      sortOrder === s.id
+                        ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-300"
+                        : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-stone-600 dark:text-slate-400 hover:border-stone-300"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Optional HSK Difficulty Filter for Topic / Pinyin / Radical modes */}
+            {browseMode !== "hsk" && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-bold text-stone-500 dark:text-slate-400 mr-1">
+                  Độ khó HSK trong nhóm:
+                </span>
+                {HSK_SUB_FILTERS.map((hf) => (
+                  <button
+                    key={hf.id}
+                    type="button"
+                    onClick={() => {
+                      setSubHskFilter(hf.id);
+                      setDictPage(1);
+                    }}
+                    className={`rounded-md px-2.5 py-1 font-semibold border transition ${
+                      subHskFilter === hf.id
+                        ? "bg-amber-50 dark:bg-amber-950/50 border-amber-500 text-amber-900 dark:text-amber-300 font-bold"
+                        : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:border-amber-400"
+                    }`}
+                  >
+                    {hf.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* MODE 1: THEMATIC TOPICS + CURATED PACKS */}
+            {browseMode === "topic" && (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {(collections?.topics || []).map((t) => {
+                    const active = selectedPack === "ALL" && selectedTopic === t.code;
+                    const displayCount =
+                      subHskFilter === "HSK1-2" ? t.hsk1_2_words : t.total_words;
+                    return (
+                      <button
+                        key={t.code}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPack("ALL");
+                          setSelectedTopic(t.code);
+                          setDictPage(1);
+                        }}
+                        title={t.sub_label}
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition ${
+                          active
+                            ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-300 font-bold"
+                            : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-[#0F766E]/60 font-medium"
+                        }`}
+                      >
+                        <span>{t.label_vi}</span>
+                        <span className="text-[10px] opacity-75">
+                          ({displayCount.toLocaleString()})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 5 Curated Thematic Packs */}
+                {(collections?.packs || []).length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-dashed border-stone-200 dark:border-slate-800">
+                    <span className="text-[11px] font-bold text-stone-500 dark:text-slate-400 mr-1">
+                      Bộ tuyển chọn:
+                    </span>
+                    {(collections?.packs || []).map((pk) => {
+                      const active = selectedPack === pk.code;
+                      return (
+                        <button
+                          key={pk.code}
+                          type="button"
+                          onClick={() => {
+                            setSelectedPack(pk.code);
+                            setDictPage(1);
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
+                            active
+                              ? "bg-amber-50 dark:bg-amber-950/60 border-amber-600 text-amber-900 dark:text-amber-300 font-bold"
+                              : "bg-[#FAF9F5] dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500 font-medium"
+                          }`}
+                        >
+                          <span>{pk.label_vi}</span>
+                          <span className="text-[10px] opacity-75">({pk.total_words})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* MODE 2: PINYIN ALPHABET A–Z & 23 PINYIN INITIALS */}
+            {browseMode === "pinyin" && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-md border border-stone-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-slate-950 p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPinyinSubMode("letter");
+                        setDictPage(1);
+                      }}
+                      className={`rounded px-3 py-1 font-bold transition ${
+                        pinyinSubMode === "letter"
+                          ? "bg-[#0F766E] text-white"
+                          : "text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      Bảng chữ cái Pinyin (A → Z)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPinyinSubMode("initial");
+                        setDictPage(1);
+                      }}
+                      className={`rounded px-3 py-1 font-bold transition ${
+                        pinyinSubMode === "initial"
+                          ? "bg-[#0F766E] text-white"
+                          : "text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      Nhóm Thanh mẫu (zh/ch/sh vs z/c/s)
+                    </button>
+                  </div>
+                  <span className="text-[11px] text-stone-500 dark:text-slate-400">
+                    {pinyinSubMode === "letter"
+                      ? "Ghi chú: I, U, V không đứng đầu âm tiết Pinyin chuẩn."
+                      : "Chọn thanh mẫu riêng biệt: z- không lẫn zh-, c- không lẫn ch-, s- không lẫn sh-."}
+                  </span>
+                </div>
+
+                {pinyinSubMode === "letter" ? (
+                  <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-12 gap-1.5">
+                    {(collections?.pinyin_letters || []).map((ltr) => {
+                      const active = selectedPinyinLetter === ltr.code;
+                      const cnt =
+                        subHskFilter === "HSK1-2" ? ltr.hsk1_2_words : ltr.total_words;
+                      return (
+                        <button
+                          key={ltr.code}
+                          type="button"
+                          onClick={() => {
+                            setSelectedPinyinLetter(ltr.code);
+                            setDictPage(1);
+                          }}
+                          className={`rounded-md border py-1.5 px-1 text-center transition flex flex-col items-center justify-center ${
+                            active
+                              ? "bg-[#0F766E] border-[#0F766E] text-white shadow-none"
+                              : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]"
+                          }`}
+                        >
+                          <span className="text-sm font-mono font-extrabold leading-tight">
+                            {ltr.code}
+                          </span>
+                          <span
+                            className={`text-[10px] leading-tight ${
+                              active ? "text-teal-100" : "text-stone-500 dark:text-slate-400"
+                            }`}
+                          >
+                            {cnt}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    {PINYIN_INITIAL_GROUPS.map((grp) => (
+                      <div
+                        key={grp.title}
+                        className="rounded-lg border border-stone-200 dark:border-slate-800 bg-[#FAF9F5]/70 dark:bg-slate-950/60 p-2 space-y-1.5"
+                      >
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                          {grp.title}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {grp.codes.map((code) => {
+                            const info = pinyinInitialMap.get(code);
+                            const active = selectedPinyinInitial === code;
+                            const cnt =
+                              subHskFilter === "HSK1-2"
+                                ? info?.hsk1_2_words ?? 0
+                                : info?.total_words ?? 0;
+                            return (
+                              <button
+                                key={code}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPinyinInitial(code);
+                                  setDictPage(1);
+                                }}
+                                className={`rounded-md border px-2.5 py-1 text-xs font-mono font-bold transition inline-flex items-center gap-1 ${
+                                  active
+                                    ? "bg-[#0F766E] border-[#0F766E] text-white"
+                                    : "bg-white dark:bg-slate-900 border-stone-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]"
+                                }`}
+                              >
+                                <span>{code}</span>
+                                <span
+                                  className={`text-[10px] font-sans font-normal ${
+                                    active ? "text-teal-100" : "text-stone-400"
+                                  }`}
+                                >
+                                  {cnt}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* MODE 3: 20 CORE HANZI RADICALS (部首) */}
+            {browseMode === "radical" && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2">
+                {(collections?.radicals || []).map((rad) => {
+                  const active = selectedRadical === rad.code;
+                  const cnt =
+                    subHskFilter === "HSK1-2" ? rad.hsk1_2_words : rad.total_words;
+                  return (
+                    <button
+                      key={rad.code}
+                      type="button"
+                      onClick={() => {
+                        setSelectedRadical(rad.code);
+                        setDictPage(1);
+                      }}
+                      title={rad.sub_label}
+                      className={`rounded-lg border p-2 text-left transition flex items-center gap-2.5 ${
+                        active
+                          ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-200"
+                          : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-[#0F766E]/60"
+                      }`}
+                    >
+                      <span
+                        className={`h-9 w-9 rounded-md flex items-center justify-center font-hanzi text-xl font-bold shrink-0 ${
+                          active
+                            ? "bg-[#0F766E] text-white"
+                            : "bg-[#FAF9F5] dark:bg-slate-900 border border-stone-200 dark:border-slate-700 text-slate-900 dark:text-white"
+                        }`}
+                      >
+                        {rad.code}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">{rad.label_vi}</div>
+                        <div className="text-[10px] text-stone-500 dark:text-slate-400 truncate">
+                          {cnt.toLocaleString()} từ
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* MODE 4: CLASSIC HSK LEVELS */}
+            {browseMode === "hsk" && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ZH_LEVEL_PRESETS.map((preset) => {
+                  const active = selectedPresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedPresetId(preset.id);
+                        setDictPage(1);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-semibold border transition ${
+                        active
+                          ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-300 font-bold"
+                          : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-stone-300"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Active Scope Summary Strip */}
+            {practiceSet && (
+              <div className="rounded-lg bg-[#FAF9F5] dark:bg-slate-950 border border-stone-200/80 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-[#0F766E] dark:text-teal-400">
+                    Đang học:
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {practiceSet.level_label}
+                  </span>
+                  <span className="text-stone-500 dark:text-slate-400">
+                    • {practiceSet.total_pool_size.toLocaleString()} từ phù hợp trong kho
+                  </span>
+                </div>
+                {practiceSet.total_pool_size === 0 && subHskFilter !== "ALL" && (
+                  <button
+                    type="button"
+                    onClick={() => setSubHskFilter("ALL")}
+                    className="font-bold text-amber-700 dark:text-amber-300 hover:underline"
+                  >
+                    Bỏ lọc độ khó HSK để xem tất cả →
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -739,6 +1250,16 @@ export default function VocabularyStudioPage() {
                         {currentCard.traditional && (
                           <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 font-hanzi">
                             Phồn thể: {currentCard.traditional}
+                          </span>
+                        )}
+                        {currentCard.radical && (
+                          <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950/50 text-[#0F766E] dark:text-teal-300 font-semibold font-hanzi">
+                            Bộ: {currentCard.radical}
+                          </span>
+                        )}
+                        {currentCard.topic && (
+                          <span className="px-2 py-0.5 rounded bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300">
+                            {currentCard.topic}
                           </span>
                         )}
                       </div>
@@ -1296,6 +1817,18 @@ export default function VocabularyStudioPage() {
             <span className="text-xs text-stone-500 dark:text-slate-400 shrink-0">
               {(catalog?.filtered_count ?? 0).toLocaleString()} từ
             </span>
+
+            {activeLanguage === "zh" && (catalog?.filtered_count ?? 0) > 0 && (
+              <button
+                type="button"
+                disabled={enrollingBatch}
+                onClick={() => void handleBatchEnrollCurrentScope()}
+                className="inline-flex items-center gap-1 rounded-md border border-[#0F766E]/40 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-950 px-2.5 py-1.5 text-xs font-bold text-[#0F766E] dark:text-teal-300 transition shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{enrollingBatch ? "Đang lưu..." : "Lưu 20 từ mục này"}</span>
+              </button>
+            )}
           </div>
 
           {loadingCatalog ? (
@@ -1319,6 +1852,14 @@ export default function VocabularyStudioPage() {
                     typeof item.metadata_json?.traditional === "string" &&
                     item.metadata_json.traditional !== item.term
                       ? item.metadata_json.traditional
+                      : null;
+                  const topicTag =
+                    typeof item.metadata_json?.topic === "string"
+                      ? item.metadata_json.topic
+                      : null;
+                  const radicalTag =
+                    typeof item.metadata_json?.radical === "string"
+                      ? item.metadata_json.radical
                       : null;
                   return (
                     <div
@@ -1386,7 +1927,38 @@ export default function VocabularyStudioPage() {
                         )}
                       </div>
 
-                      <div className="pt-2 border-t border-stone-200/80 dark:border-slate-800 flex items-center justify-end">
+                      <div className="pt-2 border-t border-stone-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1 min-w-0">
+                          {radicalTag && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBrowseMode("radical");
+                                setSelectedRadical(radicalTag);
+                                setDictPage(1);
+                              }}
+                              title="Xem các từ cùng bộ thủ này"
+                              className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/60 text-[10px] font-hanzi font-bold text-slate-700 dark:text-slate-300"
+                            >
+                              Bộ {radicalTag}
+                            </button>
+                          )}
+                          {topicTag && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBrowseMode("topic");
+                                setSelectedPack("ALL");
+                                setSelectedTopic(topicTag);
+                                setDictPage(1);
+                              }}
+                              title="Học toàn bộ chủ đề này"
+                              className="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/60 text-[10px] font-medium text-stone-600 dark:text-slate-400 truncate max-w-[140px]"
+                            >
+                              {topicTag}
+                            </button>
+                          )}
+                        </div>
                         {item.in_fsrs ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
                             <CheckCircle2 className="w-3.5 h-3.5" />
