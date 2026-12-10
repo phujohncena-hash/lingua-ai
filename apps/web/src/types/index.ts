@@ -980,13 +980,23 @@ export interface VocabPracticeWordItem {
   traditional?: string | null;
   topic?: string | null;
   radical?: string | null;
+  mnemonic_vi?: string | null;
+  stroke_hint_vi?: string | null;
+  decomposition?: string | null;
+  char_strokes?: Record<string, number>;
   in_saved: boolean;
 }
 
 export interface VocabPracticeDrillItem {
   drill_id: string;
   vocabulary_id: string;
-  drill_type: "fill_blank" | "meaning_mc" | "hanzi_mc" | "typing";
+  drill_type:
+    | "fill_blank"
+    | "meaning_mc"
+    | "hanzi_mc"
+    | "typing"
+    | "listening_meaning"
+    | "listening_hanzi";
   prompt_label_vi: string;
   prompt_main: string;
   prompt_sub?: string | null;
@@ -1011,6 +1021,7 @@ export interface VocabPracticeSetResponse {
   total_pool_size: number;
   words: VocabPracticeWordItem[];
   drills: VocabPracticeDrillItem[];
+  listening_drills?: VocabPracticeDrillItem[];
 }
 
 export interface RecordVocabPracticeResponse {

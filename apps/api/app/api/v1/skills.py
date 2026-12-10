@@ -211,6 +211,7 @@ async def get_vocab_practice_set_endpoint(
     pinyin_initial: str = Query(default="ALL"),
     radical: str = Query(default="ALL"),
     sort_order: str = Query(default="random", pattern="^(random|level_asc|pinyin_asc)$"),
+    offset: int = Query(default=0, ge=0),
     count: int = Query(default=20, ge=5, le=40),
     mode: str = Query(
         default="mixed", pattern="^(mixed|fill_blank|meaning_mc|hanzi_mc|typing)$"
@@ -218,7 +219,7 @@ async def get_vocab_practice_set_endpoint(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> VocabPracticeSetResponse:
-    """Generate a 20-word Flashcard set + Fill-in-the-Blank / Quiz drills filtered by HSK level, topic, Pinyin, or radical."""
+    """Generate a study set of Flashcards, Listening Drills, Writing Specs & Quizzes filtered by HSK level, topic, Pinyin, or radical."""
     return await get_random_vocabulary_practice_set(
         db=db,
         user_id=current_user.id,
@@ -229,6 +230,7 @@ async def get_vocab_practice_set_endpoint(
         pinyin_initial=pinyin_initial,
         radical=radical,
         sort_order=sort_order,
+        offset=offset,
         count=count,
         mode=mode,
     )

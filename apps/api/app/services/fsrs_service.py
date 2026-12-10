@@ -6,7 +6,7 @@ import unicodedata
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import String, and_, cast, func, not_, or_, select
+from sqlalchemy import String, and_, case, cast, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -1205,6 +1205,7 @@ async def get_random_vocabulary_practice_set(
     pinyin_initial: str = "ALL",
     radical: str = "ALL",
     sort_order: str = "random",
+    offset: int = 0,
     count: int = 20,
     mode: str = "mixed",
 ) -> VocabPracticeSetResponse:
@@ -1287,9 +1288,32 @@ async def get_random_vocabulary_practice_set(
         await db.execute(select(func.count(Vocabulary.id)).where(*conditions))
     ).scalar_one()
 
+    # Authentic HSK difficulty rank so "Dễ → Khó" always puts true HSK 1 basics first
+    # (prevents HSK2-5 words with HSK3-L1 tag from appearing ahead of HSK2-1 basics).
+    hsk_difficulty_rank = case(
+        (Vocabulary.hsk2_level_tag == "HSK2-1", 1),
+        (Vocabulary.hsk2_level_tag == "HSK2-2", 2),
+        (Vocabulary.hsk2_level_tag == "HSK2-3", 3),
+        (Vocabulary.hsk2_level_tag == "HSK2-4", 4),
+        (Vocabulary.hsk2_level_tag == "HSK2-5", 5),
+        (Vocabulary.hsk2_level_tag == "HSK2-6", 6),
+        (Vocabulary.level_tag == "PINYIN", 1),
+        (Vocabulary.level_tag == "HSK3-L1", 7),
+        (Vocabulary.level_tag == "HSK3-L2", 8),
+        (Vocabulary.level_tag == "HSK3-L3", 9),
+        (Vocabulary.level_tag == "HSK3-L4", 10),
+        (Vocabulary.level_tag == "HSK3-L5", 11),
+        (Vocabulary.level_tag == "HSK3-L6", 12),
+        (Vocabulary.level_tag == "HSK3-L7", 13),
+        (Vocabulary.level_tag == "HSK3-L8", 14),
+        (Vocabulary.level_tag == "HSK3-L9", 15),
+        else_=20,
+    )
+
     # Fetch candidate pool respecting requested ordering (random, level_asc easy->hard, or pinyin_asc A->Z)
     if sort_order == "level_asc":
         order_expr = [
+            hsk_difficulty_rank.asc(),
             Vocabulary.level_tag.asc(),
             func.lower(Vocabulary.phonetic).asc(),
             Vocabulary.term.asc(),
@@ -1297,11 +1321,15 @@ async def get_random_vocabulary_practice_set(
     elif sort_order == "pinyin_asc":
         order_expr = [
             func.lower(Vocabulary.phonetic).asc(),
-            Vocabulary.level_tag.asc(),
+            hsk_difficulty_rank.asc(),
             Vocabulary.term.asc(),
         ]
     else:
         order_expr = [func.random()]
+
+    safe_offset = max(0, offset) if sort_order in ("level_asc", "pinyin_asc") else 0
+    if safe_offset >= max(1, total_pool_size):
+        safe_offset = 0
 
     candidate_rows = list(
         (
@@ -1309,6 +1337,7 @@ async def get_random_vocabulary_practice_set(
                 select(Vocabulary)
                 .where(*conditions)
                 .order_by(*order_expr)
+                .offset(safe_offset)
                 .limit(240)
             )
         )
@@ -1366,6 +1395,12 @@ async def get_random_vocabulary_practice_set(
             if isinstance(meta.get("traditional"), str) and meta.get("traditional") != v.term
             else None
         )
+        raw_char_strokes = meta.get("char_strokes")
+        char_strokes_clean: dict[str, int] = (
+            {str(k): int(val) for k, val in raw_char_strokes.items() if isinstance(val, int)}
+            if isinstance(raw_char_strokes, dict)
+            else {}
+        )
         word_items.append(
             VocabPracticeWordItem(
                 vocabulary_id=v.id,
@@ -1385,6 +1420,10 @@ async def get_random_vocabulary_practice_set(
                 traditional=trad_val,
                 topic=str(meta.get("topic")) if isinstance(meta.get("topic"), str) else None,
                 radical=str(meta.get("radical")) if isinstance(meta.get("radical"), str) else None,
+                mnemonic_vi=str(meta.get("mnemonic_vi")) if isinstance(meta.get("mnemonic_vi"), str) else None,
+                stroke_hint_vi=str(meta.get("stroke_hint_vi")) if isinstance(meta.get("stroke_hint_vi"), str) else None,
+                decomposition=str(meta.get("decomposition")) if isinstance(meta.get("decomposition"), str) else None,
+                char_strokes=char_strokes_clean,
                 in_saved=v.id in saved_ids,
             )
         )
@@ -1589,12 +1628,101 @@ async def get_random_vocabulary_practice_set(
                 )
             )
 
+    # Build dedicated Listening Drills (1 per selected word — alternates Audio->Hanzi & Audio->Meaning)
+    listening_drills: list[VocabPracticeDrillItem] = []
+    for idx, v in enumerate(selected):
+        other_words = [d for d in distractor_pool if d.term != v.term]
+        random.shuffle(other_words)
+        short_meaning = _clean_short_meaning(v.meaning_vi)
+        clean_ex_vi = (v.example_vi or "").replace("[EN] ", "").strip()
+        ascii_pinyin = _strip_pinyin_tones(v.phonetic)
+        accept_list = list(
+            dict.fromkeys(
+                [x for x in [v.term.strip(), v.phonetic.strip().lower(), ascii_pinyin] if x]
+            )
+        )
+
+        if idx % 2 == 0:
+            # Listen to pronunciation -> Pick the matching Chinese word / Hanzi
+            wrong_terms: list[str] = []
+            for d in other_words:
+                if d.term != v.term and d.term not in wrong_terms:
+                    wrong_terms.append(d.term)
+                if len(wrong_terms) == 3:
+                    break
+            opts = [v.term, *wrong_terms]
+            random.shuffle(opts)
+            listening_drills.append(
+                VocabPracticeDrillItem(
+                    drill_id=f"listen_hz_{idx}_{v.id.hex[:6]}",
+                    vocabulary_id=v.id,
+                    drill_type="listening_hanzi",
+                    prompt_label_vi="Nghe phát âm → Chọn đúng từ vừa nghe",
+                    prompt_main="Bấm nút Loa để nghe và chọn đúng chữ Hán",
+                    prompt_sub=f"Gợi ý từ loại: {v.part_of_speech}",
+                    audio_text=v.term,
+                    hint_vi=f"Nghĩa tiếng Việt: {short_meaning}",
+                    full_sentence=v.example_target or None,
+                    full_sentence_phonetic=v.example_phonetic or None,
+                    full_sentence_vi=clean_ex_vi or None,
+                    options=opts,
+                    correct_answer=v.term,
+                    acceptable_answers=accept_list,
+                    term=v.term,
+                    phonetic=v.phonetic,
+                    sino_vietnamese=v.sino_vietnamese,
+                    meaning_vi=v.meaning_vi,
+                    explanation_vi=(
+                        f"Từ vừa đọc là '{v.term}' ({v.phonetic}"
+                        + (f" • Hán-Việt: {v.sino_vietnamese}" if v.sino_vietnamese else "")
+                        + f") — nghĩa: {v.meaning_vi}."
+                    ),
+                )
+            )
+        else:
+            # Listen to pronunciation -> Pick the matching Vietnamese meaning
+            wrong_meanings: list[str] = []
+            for d in other_words:
+                dm = _clean_short_meaning(d.meaning_vi)
+                if dm and dm != short_meaning and dm not in wrong_meanings:
+                    wrong_meanings.append(dm)
+                if len(wrong_meanings) == 3:
+                    break
+            opts = [short_meaning, *wrong_meanings]
+            random.shuffle(opts)
+            listening_drills.append(
+                VocabPracticeDrillItem(
+                    drill_id=f"listen_vi_{idx}_{v.id.hex[:6]}",
+                    vocabulary_id=v.id,
+                    drill_type="listening_meaning",
+                    prompt_label_vi="Nghe phát âm → Chọn đúng nghĩa tiếng Việt",
+                    prompt_main="Bấm nút Loa để nghe và chọn nghĩa đúng",
+                    prompt_sub=f"Gợi ý từ loại: {v.part_of_speech}",
+                    audio_text=v.term,
+                    hint_vi=f"Phiên âm: {v.phonetic}",
+                    full_sentence=v.example_target or None,
+                    full_sentence_phonetic=v.example_phonetic or None,
+                    full_sentence_vi=clean_ex_vi or None,
+                    options=opts,
+                    correct_answer=short_meaning,
+                    acceptable_answers=accept_list,
+                    term=v.term,
+                    phonetic=v.phonetic,
+                    sino_vietnamese=v.sino_vietnamese,
+                    meaning_vi=v.meaning_vi,
+                    explanation_vi=(
+                        f"Từ vừa đọc là '{v.term}' ({v.phonetic}) — nghĩa là: {v.meaning_vi}."
+                    ),
+                )
+            )
+
     return VocabPracticeSetResponse(
         language_code=language_code,  # type: ignore[arg-type]
         level_label=level_label,
         total_pool_size=int(total_pool_size),
         words=word_items,
         drills=drills,
+        listening_drills=listening_drills,
     )
 
 
@@ -1679,7 +1807,11 @@ async def record_vocabulary_practice_result(
                 uv.due_at = now
             saved_count += 1
 
-    xp = min(60, known_count * 2 + (10 if payload.session_type == "quiz" and known_count >= 5 else 0))
+    xp = min(
+        60,
+        known_count * 2
+        + (10 if payload.session_type in ("quiz", "listening", "writing") and known_count >= 5 else 0),
+    )
     if xp > 0:
         profile = (
             await db.execute(select(UserProfile).where(UserProfile.user_id == user_id))
@@ -1698,6 +1830,10 @@ async def record_vocabulary_practice_result(
         ).scalar_one_or_none()
         if skill and known_count > 0:
             skill.vocabulary_score = min(100.0, round(skill.vocabulary_score + 0.5, 1))
+            if payload.session_type == "listening":
+                skill.listening_score = min(100.0, round(skill.listening_score + 0.6, 1))
+            elif payload.session_type == "writing":
+                skill.writing_score = min(100.0, round(skill.writing_score + 0.6, 1))
 
     await db.commit()
 

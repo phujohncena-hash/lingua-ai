@@ -1,21 +1,25 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ClipboardCheck,
   Eye,
   EyeOff,
   FolderTree,
   Grid3X3,
+  Headphones,
   HelpCircle,
   Keyboard,
   Layers,
   ListFilter,
+  PenTool,
   Plus,
   RotateCcw,
   Search,
@@ -36,8 +40,10 @@ import {
 } from "@/types";
 import { speakNativeAudio } from "@/lib/utils";
 import { IpaBadge } from "@/components/IpaBadge";
+import { VocabListeningTab } from "@/components/vocabulary/VocabListeningTab";
+import { VocabWritingTab } from "@/components/vocabulary/VocabWritingTab";
 
-type MainTab = "flashcard" | "quiz" | "dictionary";
+type MainTab = "flashcard" | "listening" | "writing" | "quiz" | "dictionary";
 type QuizSubMode = "mixed" | "fill_blank" | "meaning_mc" | "typing" | "match";
 type BrowseMode = "topic" | "pinyin" | "radical" | "hsk";
 type PinyinSubMode = "letter" | "initial";
@@ -111,6 +117,9 @@ export default function VocabularyStudioPage() {
   const [selectedRadical, setSelectedRadical] = useState<string>("氵");
   const [subHskFilter, setSubHskFilter] = useState<string>("ALL");
   const [sortOrder, setSortOrder] = useState<SortOrderMode>("level_asc");
+  const [batchSize, setBatchSize] = useState<number>(20);
+  const [batchOffset, setBatchOffset] = useState<number>(0);
+  const [showFilterPanel, setShowFilterPanel] = useState<boolean>(true);
   const [quizSubMode, setQuizSubMode] = useState<QuizSubMode>("mixed");
 
   // Topic / Pinyin A-Z / Initials / Radicals live metadata
@@ -241,7 +250,13 @@ export default function VocabularyStudioPage() {
     const qTab = sp.get("tab") || sp.get("mode");
     const qLvl = sp.get("level");
     const qBrowse = sp.get("browse");
-    if (qTab === "quiz" || qTab === "flashcard" || qTab === "dictionary") {
+    if (
+      qTab === "quiz" ||
+      qTab === "flashcard" ||
+      qTab === "listening" ||
+      qTab === "writing" ||
+      qTab === "dictionary"
+    ) {
       setActiveTab(qTab);
     } else if (qTab === "catalog") {
       setActiveTab("dictionary");
@@ -298,10 +313,18 @@ export default function VocabularyStudioPage() {
   };
 
   const loadRandomPracticeSet = useCallback(
-    async (modeOverride?: QuizSubMode, sortOverride?: SortOrderMode) => {
+    async (
+      modeOverride?: QuizSubMode,
+      sortOverride?: SortOrderMode,
+      offsetOverride?: number,
+      countOverride?: number
+    ) => {
       if (isLoadingAuth) return;
       const effectiveMode = modeOverride ?? quizSubMode;
       const apiMode = effectiveMode === "match" ? "mixed" : effectiveMode;
+      const effSort = sortOverride ?? activeQuery.sort_order;
+      const effOffset = offsetOverride ?? batchOffset;
+      const effCount = countOverride ?? batchSize;
       setLoadingPractice(true);
       setToastMessage(null);
       try {
@@ -312,8 +335,9 @@ export default function VocabularyStudioPage() {
           topic: activeQuery.topic,
           pinyin_initial: activeQuery.pinyin_initial,
           radical: activeQuery.radical,
-          sort_order: sortOverride ?? activeQuery.sort_order,
-          count: 20,
+          sort_order: effSort,
+          offset: effSort === "random" ? 0 : effOffset,
+          count: effCount,
           mode: apiMode,
         });
         setPracticeSet(res);
@@ -326,14 +350,25 @@ export default function VocabularyStudioPage() {
         setLoadingPractice(false);
       }
     },
-    [activeLanguage, activeQuery, isLoadingAuth, quizSubMode]
+    [activeLanguage, activeQuery, batchOffset, batchSize, isLoadingAuth, quizSubMode]
   );
 
-  // Reload 20 words whenever active language or filter scope changes
+  // Track filter scope key to reset sequential batchOffset cleanly without double-fetching
+  const prevScopeKeyRef = useRef<string>("");
+  const scopeKey = `${activeLanguage}|${activeQuery.level}|${activeQuery.pack}|${activeQuery.topic}|${activeQuery.pinyin_initial}|${activeQuery.radical}|${activeQuery.sort_order}|${batchSize}`;
+
+  // Reload words whenever active language, filter scope, batchSize or batchOffset changes
   useEffect(() => {
     if (isLoadingAuth) return;
+    if (prevScopeKeyRef.current !== scopeKey) {
+      prevScopeKeyRef.current = scopeKey;
+      if (batchOffset !== 0) {
+        setBatchOffset(0);
+        return;
+      }
+    }
     void loadRandomPracticeSet();
-  }, [activeLanguage, activeQuery, isLoadingAuth]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scopeKey, batchOffset, isLoadingAuth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load dictionary catalog only when Tab 3 is active
   const loadDictionary = useCallback(async () => {
@@ -608,141 +643,223 @@ export default function VocabularyStudioPage() {
     return map;
   }, [collections]);
 
+  const handleCompleteSkillSession = async (
+    sessionType: "listening" | "writing",
+    items: Array<{ vocabulary_id: string; known: boolean }>
+  ) => {
+    if (items.length === 0) return;
+    try {
+      const res = await apiClient.recordVocabPractice({
+        language_code: activeLanguage,
+        session_type: sessionType,
+        items,
+      });
+      setToastMessage(res.message_vi);
+      await refreshUser();
+    } catch {
+      // ignore network error
+    }
+  };
+
+  const poolSize = practiceSet?.total_pool_size ?? 0;
+  const actualWordCount = flashQueue.length;
+  const effectiveTargetCount =
+    poolSize > 0 ? Math.min(batchSize, poolSize) : batchSize;
+  const listeningDrills = practiceSet?.listening_drills || [];
+  const totalBatches = Math.max(1, Math.ceil(Math.max(1, poolSize) / batchSize));
+  const currentBatchNumber = Math.floor(batchOffset / batchSize) + 1;
+
   return (
     <div className="max-w-5xl mx-auto space-y-5 pb-12">
-      {/* 1. CLEAN HEADER + 3 BIG FRIENDLY TABS */}
+      {/* 1. CLEAN HEADER + 5-SKILL STUDIO TABS */}
       <div className="rounded-xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4 shadow-none">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
               {activeLanguage === "zh"
-                ? "Ôn tập Từ vựng & Bài tập Tiếng Trung"
-                : "Ôn tập Từ vựng & Bài tập Tiếng Anh"}
+                ? "Ôn tập Từ vựng Toàn diện (Flashcard • Nghe • Viết • Điền câu)"
+                : "Ôn tập Từ vựng Toàn diện Tiếng Anh"}
             </h1>
             <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
               {activeLanguage === "zh"
-                ? "Học từ vựng theo Chủ đề đời sống, Bảng chữ cái & Thanh mẫu Pinyin A–Z, Bộ thủ chữ Hán hoặc cấp độ HSK — luyện ngay bằng Flashcard & Bài tập."
-                : "Học 20 thẻ Flashcard ngẫu nhiên và làm bài tập điền từ vào câu."}
+                ? "Chọn Chủ đề, Pinyin A–Z, Bộ thủ hoặc cấp HSK — luyện trọn bộ Flashcard, Luyện nghe, Tập viết chữ Hán & Điền câu."
+                : "Học Flashcard, luyện nghe, luyện viết nhớ từ và làm bài tập điền câu."}
             </p>
           </div>
 
           <button
             type="button"
             disabled={loadingPractice}
-            onClick={() => void loadRandomPracticeSet(undefined, "random")}
+            onClick={() => void loadRandomPracticeSet(undefined, "random", 0)}
             className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-white transition"
           >
             <Shuffle className="w-3.5 h-3.5" />
-            <span>{loadingPractice ? "Đang trộn..." : "Trộn 20 từ ngẫu nhiên mới"}</span>
+            <span>
+              {loadingPractice
+                ? "Đang tải..."
+                : poolSize > 0 && poolSize <= batchSize
+                ? `Xáo trộn ${actualWordCount || poolSize} từ này`
+                : `Trộn ${effectiveTargetCount} từ ngẫu nhiên`}
+            </span>
           </button>
         </div>
 
-        {/* 3 Main Clear Tabs */}
-        <div className="grid grid-cols-3 gap-2">
+        {/* 5 Main Clear Study Tabs — Exact synchronized counts */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           <button
             type="button"
             onClick={() => setActiveTab("flashcard")}
-            className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs sm:text-sm font-bold transition ${
+            className={`flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-2.5 text-xs font-bold transition ${
               activeTab === "flashcard"
                 ? "bg-[#0F766E] text-white border-[#0F766E]"
                 : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
             }`}
           >
-            <Layers className="w-4 h-4 shrink-0" />
-            <span>Flashcard ({flashQueue.length || 20} từ)</span>
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span>Flashcard ({actualWordCount})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("listening")}
+            className={`flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-2.5 text-xs font-bold transition ${
+              activeTab === "listening"
+                ? "bg-[#0F766E] text-white border-[#0F766E]"
+                : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
+            }`}
+          >
+            <Headphones className="w-3.5 h-3.5 shrink-0" />
+            <span>Luyện nghe ({listeningDrills.length || actualWordCount})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("writing")}
+            className={`flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-2.5 text-xs font-bold transition ${
+              activeTab === "writing"
+                ? "bg-[#0F766E] text-white border-[#0F766E]"
+                : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
+            }`}
+          >
+            <PenTool className="w-3.5 h-3.5 shrink-0" />
+            <span>Luyện viết ({actualWordCount})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("quiz")}
-            className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs sm:text-sm font-bold transition ${
+            className={`flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-2.5 text-xs font-bold transition ${
               activeTab === "quiz"
                 ? "bg-[#0F766E] text-white border-[#0F766E]"
                 : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
             }`}
           >
-            <ClipboardCheck className="w-4 h-4 shrink-0" />
-            <span>Bài tập Điền câu</span>
+            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Điền câu ({quizDrills.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("dictionary")}
-            className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs sm:text-sm font-bold transition ${
+            className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-2.5 text-xs font-bold transition ${
               activeTab === "dictionary"
                 ? "bg-[#0F766E] text-white border-[#0F766E]"
                 : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]/60"
             }`}
           >
-            <BookOpen className="w-4 h-4 shrink-0" />
+            <BookOpen className="w-3.5 h-3.5 shrink-0" />
             <span>Tra kho từ</span>
           </button>
         </div>
 
-        {/* 4-WAY CHINESE VOCABULARY LEARNING PICKER (Topic / Pinyin A-Z / Radical / HSK) */}
+        {/* 4-WAY CHINESE VOCABULARY LEARNING PICKER (Collapsible for focus!) */}
         {activeLanguage === "zh" && (
           <div className="pt-3 border-t border-stone-200/80 dark:border-slate-800 space-y-3">
-            {/* Mode Switcher + Secondary HSK Filter & Sort Order */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    { id: "topic", label: "Theo Chủ đề", icon: FolderTree },
-                    { id: "pinyin", label: "Theo Pinyin A–Z", icon: Type },
-                    { id: "radical", label: "Theo Bộ thủ", icon: Grid3X3 },
-                    { id: "hsk", label: "Theo Cấp HSK", icon: ListFilter },
-                  ] as const
-                ).map((m) => {
-                  const Icon = m.icon;
-                  const active = browseMode === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => {
-                        setBrowseMode(m.id);
-                        setDictPage(1);
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold transition ${
-                        active
-                          ? "bg-slate-900 dark:bg-teal-600 text-white border-slate-900 dark:border-teal-600"
-                          : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]"
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span>{m.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            {showFilterPanel && (
+              <>
+                {/* Mode Switcher + Batch Size & Sort Order */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: "topic", label: "Theo Chủ đề", icon: FolderTree },
+                        { id: "pinyin", label: "Theo Pinyin A–Z", icon: Type },
+                        { id: "radical", label: "Theo Bộ thủ", icon: Grid3X3 },
+                        { id: "hsk", label: "Theo Cấp HSK", icon: ListFilter },
+                      ] as const
+                    ).map((m) => {
+                      const Icon = m.icon;
+                      const active = browseMode === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => {
+                            setBrowseMode(m.id);
+                            setDictPage(1);
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-bold transition ${
+                            active
+                              ? "bg-slate-900 dark:bg-teal-600 text-white border-slate-900 dark:border-teal-600"
+                              : "bg-[#FAF9F5] dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-stone-200 dark:border-slate-800 hover:border-[#0F766E]"
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span>{m.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-              {/* Sort Order Toggle */}
-              <div className="flex items-center gap-1 text-[11px]">
-                <span className="text-stone-500 dark:text-slate-400 font-semibold mr-0.5">
-                  Thứ tự:
-                </span>
-                {(
-                  [
-                    { id: "level_asc", label: "Dễ → Khó" },
-                    { id: "pinyin_asc", label: "Pinyin A–Z" },
-                    { id: "random", label: "Ngẫu nhiên" },
-                  ] as const
-                ).map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setSortOrder(s.id)}
-                    className={`rounded-md px-2 py-1 font-semibold border transition ${
-                      sortOrder === s.id
-                        ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-300"
-                        : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-stone-600 dark:text-slate-400 hover:border-stone-300"
-                    }`}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+                  {/* Batch Size + Sort Order Controls */}
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <div className="flex items-center gap-1">
+                      <span className="text-stone-500 dark:text-slate-400 font-semibold">
+                        Số từ/lượt:
+                      </span>
+                      {[10, 20, 30].map((sz) => (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => setBatchSize(sz)}
+                          className={`rounded-md px-2 py-1 font-bold border transition ${
+                            batchSize === sz
+                              ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-300"
+                              : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-stone-600 dark:text-slate-400"
+                          }`}
+                        >
+                          {sz}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <span className="text-stone-500 dark:text-slate-400 font-semibold">
+                        Thứ tự:
+                      </span>
+                      {(
+                        [
+                          { id: "level_asc", label: "Dễ → Khó" },
+                          { id: "pinyin_asc", label: "Pinyin A–Z" },
+                          { id: "random", label: "Ngẫu nhiên" },
+                        ] as const
+                      ).map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => setSortOrder(s.id)}
+                          className={`rounded-md px-2 py-1 font-semibold border transition ${
+                            sortOrder === s.id
+                              ? "bg-teal-50 dark:bg-teal-950/60 border-[#0F766E] text-[#0F766E] dark:text-teal-300"
+                              : "bg-white dark:bg-slate-950 border-stone-200 dark:border-slate-800 text-stone-600 dark:text-slate-400 hover:border-stone-300"
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
 
             {/* Optional HSK Difficulty Filter for Topic / Pinyin / Radical modes */}
             {browseMode !== "hsk" && (
@@ -1030,7 +1147,10 @@ export default function VocabularyStudioPage() {
               </div>
             )}
 
-            {/* Active Scope Summary Strip */}
+            {/* Active Scope Summary Strip + Sequential Batch Pager + Collapse Toggle */}
+            </>
+            )}
+
             {practiceSet && (
               <div className="rounded-lg bg-[#FAF9F5] dark:bg-slate-950 border border-stone-200/80 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1041,18 +1161,67 @@ export default function VocabularyStudioPage() {
                     {practiceSet.level_label}
                   </span>
                   <span className="text-stone-500 dark:text-slate-400">
-                    • {practiceSet.total_pool_size.toLocaleString()} từ phù hợp trong kho
+                    • Lượt này:{" "}
+                    <strong className="text-slate-800 dark:text-slate-200">
+                      {actualWordCount} từ
+                    </strong>{" "}
+                    / {poolSize.toLocaleString()} từ trong kho
                   </span>
                 </div>
-                {practiceSet.total_pool_size === 0 && subHskFilter !== "ALL" && (
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {sortOrder !== "random" && poolSize > batchSize && (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={batchOffset <= 0 || loadingPractice}
+                        onClick={() => setBatchOffset((o) => Math.max(0, o - batchSize))}
+                        className="rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:text-slate-300"
+                      >
+                        ← Lô trước
+                      </button>
+                      <span className="text-[11px] font-semibold text-stone-500 dark:text-slate-400 px-1">
+                        Lô {currentBatchNumber}/{totalBatches}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={batchOffset + batchSize >= poolSize || loadingPractice}
+                        onClick={() => setBatchOffset((o) => o + batchSize)}
+                        className="rounded border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 px-2 py-0.5 text-[11px] font-bold text-[#0F766E] dark:text-teal-400"
+                      >
+                        Lô tiếp →
+                      </button>
+                    </div>
+                  )}
+
+                  {poolSize === 0 && subHskFilter !== "ALL" && (
+                    <button
+                      type="button"
+                      onClick={() => setSubHskFilter("ALL")}
+                      className="font-bold text-amber-700 dark:text-amber-300 hover:underline"
+                    >
+                      Bỏ lọc HSK →
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() => setSubHskFilter("ALL")}
-                    className="font-bold text-amber-700 dark:text-amber-300 hover:underline"
+                    onClick={() => setShowFilterPanel((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:border-[#0F766E]"
                   >
-                    Bỏ lọc độ khó HSK để xem tất cả →
+                    {showFilterPanel ? (
+                      <>
+                        <span>Thu gọn bộ lọc</span>
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        <span>Đổi chủ đề / bộ lọc</span>
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </>
+                    )}
                   </button>
-                )}
+                </div>
               </div>
             )}
           </div>
@@ -1103,22 +1272,40 @@ export default function VocabularyStudioPage() {
               <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
                 <button
                   type="button"
+                  onClick={() => setActiveTab("listening")}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#0F766E] hover:bg-teal-800 px-4 py-2 text-xs font-bold text-white transition"
+                >
+                  <Headphones className="w-4 h-4" />
+                  Luyện nghe {actualWordCount} từ này
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("writing")}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#0F766E]/40 bg-teal-50 dark:bg-teal-950/50 px-4 py-2 text-xs font-bold text-[#0F766E] dark:text-teal-300 transition"
+                >
+                  <PenTool className="w-4 h-4" />
+                  Luyện viết {actualWordCount} từ này
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => {
                     setActiveTab("quiz");
                     setQuizSubMode("mixed");
                     if (practiceSet) resetQuizState(practiceSet.drills);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-4 py-2.5 text-xs font-bold text-white transition"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
                 >
                   <ClipboardCheck className="w-4 h-4" />
-                  Làm bài tập Điền câu cho 20 từ này
+                  Điền câu ({quizDrills.length} câu)
                 </button>
 
                 {retryWords.length > 0 && (
                   <button
                     type="button"
                     onClick={() => resetFlashState(retryWords)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-xs font-bold text-amber-800 dark:text-amber-300 transition"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-50 dark:bg-amber-950/40 px-4 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 transition"
                   >
                     <RotateCcw className="w-4 h-4" />
                     Ôn lại {retryWords.length} từ chưa nhớ
@@ -1127,11 +1314,13 @@ export default function VocabularyStudioPage() {
 
                 <button
                   type="button"
-                  onClick={() => void loadRandomPracticeSet()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
+                  onClick={() => void loadRandomPracticeSet(undefined, "random", 0)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#0F766E] transition"
                 >
                   <Shuffle className="w-4 h-4" />
-                  Đổi 20 từ ngẫu nhiên mới
+                  {poolSize <= batchSize
+                    ? `Xáo trộn ${actualWordCount} từ này`
+                    : `Đổi ${effectiveTargetCount} từ ngẫu nhiên`}
                 </button>
               </div>
             </div>
@@ -1344,7 +1533,36 @@ export default function VocabularyStudioPage() {
       )}
 
       {/* ==================================================================== */}
-      {/* TAB 2: INTERACTIVE FILL-IN-THE-BLANK, QUIZ, TYPING & MATCHING        */}
+      {/* TAB 2: DEDICATED LISTENING STUDIO (NGHE CHỌN ĐÁP ÁN & CHÉP CHÍNH TẢ) */}
+      {/* ==================================================================== */}
+      {activeTab === "listening" && (
+        <VocabListeningTab
+          language={activeLanguage}
+          levelLabel={practiceSet?.level_label || ""}
+          drills={listeningDrills}
+          loading={loadingPractice}
+          onCompleteSession={(items) => handleCompleteSkillSession("listening", items)}
+          onSwitchToWriting={() => setActiveTab("writing")}
+          onRefreshBatch={() => void loadRandomPracticeSet(undefined, "random", 0)}
+        />
+      )}
+
+      {/* ==================================================================== */}
+      {/* TAB 3: DEDICATED WRITING & HANZI STROKE CANVAS STUDIO                */}
+      {/* ==================================================================== */}
+      {activeTab === "writing" && (
+        <VocabWritingTab
+          language={activeLanguage}
+          levelLabel={practiceSet?.level_label || ""}
+          words={flashQueue}
+          loading={loadingPractice}
+          onCompleteSession={(items) => handleCompleteSkillSession("writing", items)}
+          onRefreshBatch={() => void loadRandomPracticeSet(undefined, "random", 0)}
+        />
+      )}
+
+      {/* ==================================================================== */}
+      {/* TAB 4: INTERACTIVE FILL-IN-THE-BLANK, QUIZ, TYPING & MATCHING        */}
       {/* ==================================================================== */}
       {activeTab === "quiz" && (
         <div className="space-y-4">
@@ -1500,7 +1718,11 @@ export default function VocabularyStudioPage() {
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-4 py-2 text-xs font-bold text-white"
                     >
                       <Shuffle className="w-4 h-4" />
-                      <span>Chơi bộ 20 từ mới</span>
+                      <span>
+                        {poolSize <= batchSize
+                          ? `Chơi lại ${actualWordCount} từ này`
+                          : `Chơi bộ ${effectiveTargetCount} từ mới`}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -1539,7 +1761,9 @@ export default function VocabularyStudioPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 px-4 py-2.5 text-xs font-bold text-white"
                 >
                   <Shuffle className="w-4 h-4" />
-                  Làm bộ 20 câu mới
+                  {poolSize <= batchSize
+                    ? `Làm lại ${quizDrills.length} câu này`
+                    : `Làm bộ ${effectiveTargetCount} câu mới`}
                 </button>
               </div>
             </div>
@@ -1826,7 +2050,11 @@ export default function VocabularyStudioPage() {
                 className="inline-flex items-center gap-1 rounded-md border border-[#0F766E]/40 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-950 px-2.5 py-1.5 text-xs font-bold text-[#0F766E] dark:text-teal-300 transition shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{enrollingBatch ? "Đang lưu..." : "Lưu 20 từ mục này"}</span>
+                <span>
+                  {enrollingBatch
+                    ? "Đang lưu..."
+                    : `Lưu ${Math.min(20, catalog?.filtered_count ?? 20)} từ mục này`}
+                </span>
               </button>
             )}
           </div>

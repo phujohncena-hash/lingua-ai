@@ -458,6 +458,7 @@ export const apiClient = {
     pinyin_initial?: string;
     radical?: string;
     sort_order?: "random" | "level_asc" | "pinyin_asc";
+    offset?: number;
     count?: number;
     mode?: "mixed" | "fill_blank" | "meaning_mc" | "hanzi_mc" | "typing";
   }): Promise<VocabPracticeSetResponse> {
@@ -471,6 +472,7 @@ export const apiClient = {
     }
     if (params.radical && params.radical !== "ALL") qs.set("radical", params.radical);
     if (params.sort_order) qs.set("sort_order", params.sort_order);
+    if (params.offset && params.offset > 0) qs.set("offset", String(params.offset));
     qs.set("count", String(params.count ?? 20));
     if (params.mode) qs.set("mode", params.mode);
     return apiFetch<VocabPracticeSetResponse>(
@@ -480,7 +482,7 @@ export const apiClient = {
 
   async recordVocabPractice(payload: {
     language_code: LanguageCode;
-    session_type: "flashcard" | "quiz" | "match";
+    session_type: "flashcard" | "quiz" | "match" | "listening" | "writing";
     items: Array<{ vocabulary_id: string; known: boolean }>;
   }): Promise<RecordVocabPracticeResponse> {
     return apiFetch<RecordVocabPracticeResponse>(

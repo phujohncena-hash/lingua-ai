@@ -411,13 +411,24 @@ class VocabPracticeWordItem(BaseModel):
     traditional: str | None = None
     topic: str | None = None
     radical: str | None = None
+    mnemonic_vi: str | None = None
+    stroke_hint_vi: str | None = None
+    decomposition: str | None = None
+    char_strokes: dict[str, int] = Field(default_factory=dict)
     in_saved: bool = False
 
 
 class VocabPracticeDrillItem(BaseModel):
     drill_id: str
     vocabulary_id: uuid.UUID
-    drill_type: Literal["fill_blank", "meaning_mc", "hanzi_mc", "typing"]
+    drill_type: Literal[
+        "fill_blank",
+        "meaning_mc",
+        "hanzi_mc",
+        "typing",
+        "listening_meaning",
+        "listening_hanzi",
+    ]
     prompt_label_vi: str
     prompt_main: str
     prompt_sub: str | None = None
@@ -442,6 +453,7 @@ class VocabPracticeSetResponse(BaseModel):
     total_pool_size: int
     words: list[VocabPracticeWordItem]
     drills: list[VocabPracticeDrillItem]
+    listening_drills: list[VocabPracticeDrillItem] = Field(default_factory=list)
 
 
 class RecordVocabPracticeItem(BaseModel):
@@ -451,7 +463,7 @@ class RecordVocabPracticeItem(BaseModel):
 
 class RecordVocabPracticeRequest(BaseModel):
     language_code: Literal["en", "zh"] = "zh"
-    session_type: Literal["flashcard", "quiz", "match"] = "flashcard"
+    session_type: Literal["flashcard", "quiz", "match", "listening", "writing"] = "flashcard"
     items: list[RecordVocabPracticeItem] = Field(default_factory=list)
 
 
